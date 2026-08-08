@@ -4,6 +4,13 @@ import type { User } from "@/lib/models";
 
 type AuthResult = { user: User } | { error: string };
 
+export const getAdminSetupStatus = createServerFn({ method: "GET" }).handler(async () => ({
+  databaseConfigured: Boolean(process.env["DATABASE_URL"]),
+  adminConfigured: Boolean(
+    process.env["ADMIN_EMAIL"] && (process.env["ADMIN_PASSWORD"]?.length ?? 0) >= 10,
+  ),
+}));
+
 export const getCurrentUser = createServerFn({ method: "GET" }).handler(async () => {
   const { getCurrentUserServer } = await import("@/lib/auth.server");
   return getCurrentUserServer();

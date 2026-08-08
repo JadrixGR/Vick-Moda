@@ -1,0 +1,150 @@
+import type { Category, Product } from "@/lib/models";
+
+export const SEED_CATEGORIES: Category[] = [
+  { id: "a317ed86-ee58-4cf2-9723-4336c7bc25d6", name: "Mujer", slug: "mujer", sort_order: 1 },
+  { id: "4b90e556-9ef3-447f-9d51-3b5d61187be9", name: "Hombre", slug: "hombre", sort_order: 2 },
+  { id: "537bdaa4-81f8-4973-a9bd-36d7517c8959", name: "Niños", slug: "ninos", sort_order: 3 },
+  {
+    id: "c11f3ef4-a62e-4746-a896-21fecea5137b",
+    name: "Accesorios",
+    slug: "accesorios",
+    sort_order: 4,
+  },
+];
+
+const CREATED_AT = "2026-08-08T00:00:00.000Z";
+
+function product(
+  value: Omit<Product, "brand" | "cost_cents" | "active" | "created_at" | "updated_at">,
+): Product {
+  const category = SEED_CATEGORIES.find((item) => item.id === value.category_id);
+  return {
+    ...value,
+    brand: "Vick Moda",
+    cost_cents: 0,
+    active: true,
+    created_at: CREATED_AT,
+    updated_at: CREATED_AT,
+    category_slug: category?.slug ?? null,
+    category_name: category?.name ?? null,
+  };
+}
+
+export const SEED_PRODUCTS: Product[] = [
+  product({
+    id: "45249fe9-d0cc-42b8-a729-0399c862f73d",
+    name: "Vestido Midi Floral",
+    slug: "vestido-midi-floral",
+    description: "Vestido midi de gasa con estampado floral, ideal para el verano.",
+    category_id: SEED_CATEGORIES[0]!.id,
+    price_cents: 12900,
+    compare_at_cents: 19900,
+    images: ["/products/vestido-midi-floral-v2.webp"],
+    sizes: ["S", "M", "L"],
+    colors: ["Floral"],
+    stock: 25,
+    featured: true,
+  }),
+  product({
+    id: "0baf9107-11bb-4bd9-a167-bfd65fc7719a",
+    name: "Blusa Elegante Floral",
+    slug: "blusa-elegante-floral",
+    description: "Prenda ligera de corte clásico para el día a día.",
+    category_id: SEED_CATEGORIES[0]!.id,
+    price_cents: 8900,
+    compare_at_cents: 11900,
+    images: ["/products/vestido-midi-floral-v2.webp"],
+    sizes: ["S", "M", "L", "XL"],
+    colors: ["Floral"],
+    stock: 18,
+    featured: false,
+  }),
+  product({
+    id: "278f67d4-d6f8-461e-9498-51fb118485b6",
+    name: "Casaca Denim Clásica",
+    slug: "casaca-denim-clasica",
+    description: "Casaca de jean resistente con botones metálicos.",
+    category_id: SEED_CATEGORIES[1]!.id,
+    price_cents: 15900,
+    compare_at_cents: 22900,
+    images: ["/products/casaca-denim-clasica-v2.webp"],
+    sizes: ["S", "M", "L", "XL"],
+    colors: ["Azul"],
+    stock: 12,
+    featured: true,
+  }),
+  product({
+    id: "a97fdce6-798f-470d-9865-feb5d6b94697",
+    name: "Casaca Denim Oversize",
+    slug: "casaca-denim-oversize",
+    description: "Corte holgado, tendencia urbana.",
+    category_id: SEED_CATEGORIES[1]!.id,
+    price_cents: 17900,
+    compare_at_cents: null,
+    images: ["/products/casaca-denim-clasica-v2.webp"],
+    sizes: ["M", "L", "XL"],
+    colors: ["Azul"],
+    stock: 9,
+    featured: false,
+  }),
+  product({
+    id: "e4d1cbd2-ec8a-46e4-8033-6e105741b565",
+    name: "Chompa Tejida Beige",
+    slug: "chompa-tejida-beige",
+    description: "Chompa de punto grueso, abrigadora y suave.",
+    category_id: SEED_CATEGORIES[0]!.id,
+    price_cents: 13900,
+    compare_at_cents: 17900,
+    images: ["/products/chompa-tejida-beige-v2.webp"],
+    sizes: ["S", "M", "L"],
+    colors: ["Beige"],
+    stock: 20,
+    featured: true,
+  }),
+  product({
+    id: "44de5f60-8de6-440c-a681-1650a1af70e4",
+    name: "Chompa Punto Niños",
+    slug: "chompa-punto-ninos",
+    description: "Chompa tejida suave para los más pequeños.",
+    category_id: SEED_CATEGORIES[2]!.id,
+    price_cents: 9900,
+    compare_at_cents: 12900,
+    images: ["/products/chompa-tejida-beige-v2.webp"],
+    sizes: ["4", "6", "8", "10"],
+    colors: ["Beige"],
+    stock: 15,
+    featured: false,
+  }),
+  product({
+    id: "3660a374-4867-4fae-8328-a7914fa8ebe2",
+    name: "Polo Básico Algodón",
+    slug: "polo-basico-algodon",
+    description: "Polo 100% algodón pima, corte regular.",
+    category_id: SEED_CATEGORIES[1]!.id,
+    price_cents: 4900,
+    compare_at_cents: 6900,
+    images: ["/products/polo-blanco-algodon-v2.webp"],
+    sizes: ["S", "M", "L", "XL"],
+    colors: ["Blanco"],
+    stock: 40,
+    featured: true,
+  }),
+  product({
+    id: "c195eacb-beaa-4398-bfca-8edb64e2c16d",
+    name: "Polo Básico Niños",
+    slug: "polo-basico-ninos",
+    description: "Polo de algodón suave para niños.",
+    category_id: SEED_CATEGORIES[2]!.id,
+    price_cents: 3900,
+    compare_at_cents: 4900,
+    images: ["/products/polo-blanco-algodon-v2.webp"],
+    sizes: ["4", "6", "8", "10"],
+    colors: ["Blanco"],
+    stock: 30,
+    featured: false,
+  }),
+];
+
+export function hasDatabaseConnection(): boolean {
+  return Boolean(process.env["DATABASE_URL"]);
+}

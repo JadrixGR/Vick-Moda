@@ -9,6 +9,7 @@ export type ProductCardData = {
   price_cents: number;
   compare_at_cents: number | null;
   images: string[];
+  stock?: number;
 };
 
 export function ProductCard({ product }: { product: ProductCardData }) {
@@ -38,6 +39,11 @@ export function ProductCard({ product }: { product: ProductCardData }) {
           {product.brand}
         </span>
         <span className="line-clamp-2 text-sm text-foreground">{product.name}</span>
+        {typeof product.stock === "number" ? (
+          <span className={`text-xs ${product.stock > 0 ? "text-muted-foreground" : "text-sale"}`}>
+            {product.stock > 0 ? `Stock: ${product.stock}` : "Agotado"}
+          </span>
+        ) : null}
         <div className="mt-auto flex items-baseline gap-2 pt-2">
           <span className="text-lg font-bold text-foreground">{soles(product.price_cents)}</span>
           {product.compare_at_cents ? (

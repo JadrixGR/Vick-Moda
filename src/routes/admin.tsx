@@ -19,7 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { soles } from "@/lib/format";
 import { resolveProductImage } from "@/lib/product-image";
 import { useAuth } from "@/hooks/useAuth";
-import { signIn, signOut } from "@/lib/auth.functions";
+import { getAdminSetupStatus, signIn, signOut } from "@/lib/auth.functions";
 import {
   addDeliveryZone,
   createProduct,
@@ -56,12 +56,43 @@ export const Route = createFileRoute("/admin")({
 });
 
 function Admin() {
-  const { user, loading: checking } = useAuth();
+  const { data: setup, isLoading: checkingSetup } = useQuery({
+    queryKey: ["admin-setup-status"],
+    queryFn: () => getAdminSetupStatus(),
+    retry: false,
+  });
+  const setupReady = Boolean(setup?.databaseConfigured && setup.adminConfigured);
+  const { user, loading: checking, error: authError } = useAuth(setupReady);
 
-  if (checking) {
+  if (checkingSetup || (setupReady && checking)) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
+    );
+  }
+
+  if (!setupReady || authError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-secondary px-4">
+        <div className="w-full max-w-lg space-y-4 border border-border bg-card p-6">
+          <h1 className="text-2xl">Falta terminar la conexión con Render</h1>
+          <p className="text-sm text-muted-foreground">
+            El panel necesita PostgreSQL y la cuenta administradora configurados en el servicio web.
+            No se utiliza Supabase.
+          </p>
+          <div className="space-y-2 bg-muted p-4 font-mono text-xs">
+            <p>DATABASE_URL = Internal Database URL de PostgreSQL</p>
+            <p>ADMIN_EMAIL = correo de la administradora</p>
+            <p>ADMIN_PASSWORD = contraseña de 10 caracteres o más</p>
+          </div>
+          <p className="text-sm">
+            Configúralas en Render → vick-moda → Environment y vuelve a desplegar la aplicación.
+          </p>
+          <Button asChild variant="outline">
+            <a href="/">Volver a la tienda</a>
+          </Button>
+        </div>
       </div>
     );
   }

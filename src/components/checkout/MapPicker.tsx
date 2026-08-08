@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap, Marker as LeafletMarker } from "leaflet";
 import "leaflet/dist/leaflet.css";
+import markerIconUrl from "leaflet/dist/images/marker-icon.png?url";
+import markerIconRetinaUrl from "leaflet/dist/images/marker-icon-2x.png?url";
+import markerShadowUrl from "leaflet/dist/images/marker-shadow.png?url";
 import { Loader2, LocateFixed, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -50,7 +53,16 @@ export function MapPicker({
               '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
           })
           .addTo(map);
-        const marker = leaflet.marker(initial, { draggable: true }).addTo(map);
+        const markerIcon = leaflet.icon({
+          iconUrl: markerIconUrl,
+          iconRetinaUrl: markerIconRetinaUrl,
+          shadowUrl: markerShadowUrl,
+          iconSize: [25, 41],
+          iconAnchor: [12, 41],
+          popupAnchor: [1, -34],
+          shadowSize: [41, 41],
+        });
+        const marker = leaflet.marker(initial, { draggable: true, icon: markerIcon }).addTo(map);
         marker.on("dragend", () => {
           const point = marker.getLatLng();
           place(point.lat, point.lng);

@@ -1,5 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { hasDatabaseConnection, SEED_CATEGORIES, SEED_PRODUCTS } from "@/lib/catalog-seed";
+import { DEFAULT_DELIVERY_ZONES, DEFAULT_SHIPPING } from "@/lib/shipping";
 import type {
   Category,
   DeliveryZone,
@@ -10,6 +12,7 @@ import type {
 } from "@/lib/models";
 
 export const getCategories = createServerFn({ method: "GET" }).handler(async () => {
+  if (!hasDatabaseConnection()) return SEED_CATEGORIES;
   const { query } = await import("@/lib/db.server");
   const result = await query<Category>(
     "SELECT id, name, slug, sort_order FROM categories ORDER BY sort_order",
@@ -18,6 +21,7 @@ export const getCategories = createServerFn({ method: "GET" }).handler(async () 
 });
 
 export const getFeaturedProducts = createServerFn({ method: "GET" }).handler(async () => {
+  if (!hasDatabaseConnection()) return SEED_PRODUCTS.filter((product) => product.featured);
   const { query } = await import("@/lib/db.server");
   const result = await query<Product>(
     `SELECT * FROM products WHERE active = true AND featured = true ORDER BY created_at DESC LIMIT 8`,
@@ -32,6 +36,13 @@ export const getCatalogProducts = createServerFn({ method: "GET" })
       .parse(input),
   )
   .handler(async ({ data }) => {
+    if (!hasDatabaseConnection()) {
+      return SEED_PRODUCTS.filter(
+        (product) =>
+          (!data.category || product.category_slug === data.category) &&
+          (!data.offer || product.compare_at_cents !== null),
+      );
+    }
     const { query } = await import("@/lib/db.server");
     const conditions = ["p.active = true"];
     const values: unknown[] = [];
@@ -52,6 +63,9 @@ export const getCatalogProducts = createServerFn({ method: "GET" })
 export const getProductBySlug = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({ slug: z.string().min(1).max(160) }).parse(input))
   .handler(async ({ data }) => {
+    if (!hasDatabaseConnection()) {
+      return SEED_PRODUCTS.find((product) => product.slug === data.slug) ?? null;
+    }
     const { query } = await import("@/lib/db.server");
     const result = await query<Product>(
       "SELECT * FROM products WHERE slug = $1 AND active = true",
@@ -61,6 +75,17 @@ export const getProductBySlug = createServerFn({ method: "GET" })
   });
 
 export const getShippingConfig = createServerFn({ method: "GET" }).handler(async () => {
+  if (!hasDatabaseConnection()) {
+    return {
+      settings: DEFAULT_SHIPPING as StoreSettings,
+      zones: DEFAULT_DELIVERY_ZONES.map((zone, index) => ({
+        ...zone,
+        id: zone.id!,
+        active: zone.active !== false,
+        sort_order: index + 1,
+      })) as DeliveryZone[],
+    };
+  }
   const { query } = await import("@/lib/db.server");
   const [settings, zones] = await Promise.all([
     query<StoreSettings>("SELECT * FROM store_settings WHERE id = true"),
