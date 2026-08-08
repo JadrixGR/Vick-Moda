@@ -33,13 +33,11 @@ build, así que deben existir **antes** de construir):
 | `VITE_STRIPE_PUBLISHABLE_KEY` | Clave pública directa de Stripe (`pk_test_…` / `pk_live_…`) |
 | `STRIPE_SECRET_KEY` | Clave secreta directa de Stripe (`sk_test_…` / `sk_live_…`) |
 | `STRIPE_WEBHOOK_SECRET` | Secreto del endpoint de webhook (`whsec_…`) |
-| `VITE_GOOGLE_MAPS_API_KEY` | Clave de navegador para Maps JavaScript API |
-| `GOOGLE_MAPS_API_KEY` | Clave de servidor para Geocoding API |
 
 No se utiliza `LOVABLE_API_KEY` ni ningún gateway de Lovable. Las tres claves de
 Stripe deben pertenecer a la misma cuenta y al mismo modo (prueba o producción).
-Para Google se recomiendan dos claves: la de navegador restringida por dominio y
-la de servidor restringida a Geocoding API.
+El mapa usa OpenStreetMap y no requiere claves ni una cuenta de facturación. El
+cliente marca el punto exacto y escribe la dirección en el campo del checkout.
 
 ## 3. Webhook de Stripe
 

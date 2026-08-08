@@ -55,7 +55,7 @@ function Privacy() {
         <section>
           <h2 className="text-xl text-foreground">Terceros</h2>
           <p>
-            Usamos Google Maps para ubicar tu dirección de entrega y Stripe para procesar pagos. No
+            Usamos OpenStreetMap para mostrar el mapa de entrega y Stripe para procesar pagos. No
             vendemos ni cedemos tus datos a terceros con fines publicitarios.
           </p>
         </section>

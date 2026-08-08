@@ -256,12 +256,12 @@ function Orders() {
             ))}
           </ul>
           <a
-            href={`https://www.google.com/maps/search/?api=1&query=${o.lat},${o.lng}`}
+            href={`https://www.openstreetmap.org/?mlat=${o.lat}&mlon=${o.lng}#map=18/${o.lat}/${o.lng}`}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary underline"
           >
-            <ExternalLink className="h-4 w-4" /> Abrir ubicación en Google Maps
+            <ExternalLink className="h-4 w-4" /> Abrir ubicación en OpenStreetMap
           </a>
         </li>
       ))}
