@@ -14,7 +14,10 @@ export const Route = createFileRoute("/producto/$slug")({
   head: ({ params }) => ({
     meta: [
       { title: `${params.slug.replace(/-/g, " ")} | Vick Moda` },
-      { name: "description", content: "Detalle del producto, tallas disponibles y delivery a domicilio." },
+      {
+        name: "description",
+        content: "Detalle del producto, tallas disponibles y delivery a domicilio.",
+      },
       { property: "og:title", content: "Producto | Vick Moda" },
       { property: "og:description", content: "Compra online y recibe en la puerta de tu casa." },
     ],
@@ -132,7 +135,9 @@ function ProductoDetalle() {
                     type="button"
                     onClick={() => setSize(s)}
                     className={`min-w-12 border px-3 py-2 text-sm ${
-                      size === s ? "border-primary bg-primary text-primary-foreground" : "border-border"
+                      size === s
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border"
                     }`}
                   >
                     {s}
@@ -152,7 +157,9 @@ function ProductoDetalle() {
                     type="button"
                     onClick={() => setColor(c)}
                     className={`border px-3 py-2 text-sm ${
-                      color === c ? "border-primary bg-primary text-primary-foreground" : "border-border"
+                      color === c
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border"
                     }`}
                   >
                     {c}
@@ -186,7 +193,7 @@ function ProductoDetalle() {
               en el mapa
             </p>
             <p className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-primary" /> Pago con tarjeta o Yape protegido por Mercado Pago
+              <ShieldCheck className="h-4 w-4 text-primary" /> Pago seguro con tarjeta o Yape
             </p>
           </div>
         </div>

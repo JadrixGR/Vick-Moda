@@ -5,8 +5,7 @@ ALTER TABLE public.products
 ALTER TABLE public.order_items
   ADD COLUMN IF NOT EXISTS unit_cost_cents integer NOT NULL DEFAULT 0 CHECK (unit_cost_cents >= 0);
 
--- Al registrar por primera vez el costo de un producto existente, completa las
--- ventas antiguas que todavía no tenían costo para que el reporte inicial sea útil.
+-- Completa el costo de ventas antiguas al registrar el primer costo del producto.
 CREATE OR REPLACE FUNCTION public.backfill_initial_product_cost()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -31,12 +30,17 @@ CREATE TRIGGER products_backfill_initial_cost
 REVOKE ALL ON FUNCTION public.backfill_initial_product_cost() FROM PUBLIC, anon, authenticated;
 
 ALTER TABLE public.orders
-  ADD COLUMN IF NOT EXISTS payment_provider text NOT NULL DEFAULT 'mercadopago',
+  ADD COLUMN IF NOT EXISTS payment_provider text NOT NULL DEFAULT 'culqi',
   ADD COLUMN IF NOT EXISTS provider_preference_id text,
   ADD COLUMN IF NOT EXISTS provider_payment_id text,
   ADD COLUMN IF NOT EXISTS stock_deducted_at timestamptz;
 
 ALTER TABLE public.orders DROP COLUMN IF EXISTS stripe_session_id;
+
+ALTER TABLE public.orders ALTER COLUMN payment_provider SET DEFAULT 'culqi';
+UPDATE public.orders
+   SET payment_provider = 'culqi'
+ WHERE payment_status = 'pendiente' AND payment_provider <> 'culqi';
 
 CREATE UNIQUE INDEX IF NOT EXISTS orders_provider_payment_id_key
   ON public.orders(provider_payment_id)

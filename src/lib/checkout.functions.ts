@@ -1,10 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import {
-  createPaymentPreference,
-  getPayment,
-  getPaymentErrorMessage,
-} from "@/lib/mercadopago.server";
+import { createCulqiCharge, getCulqiErrorMessage } from "@/lib/culqi.server";
 import { resolveProductImage } from "@/lib/product-image";
 import {
   DEFAULT_SHIPPING,
@@ -37,7 +33,8 @@ const CartInput = z.object({
     .max(30),
 });
 
-type CheckoutResult = { checkoutUrl: string; orderId: string } | { error: string };
+type CheckoutResult =
+  { orderId: string; totalCents: number; customerEmail: string } | { error: string };
 
 export const createCheckout = createServerFn({ method: "POST" })
   .validator((data: unknown) => CartInput.parse(data))
@@ -120,7 +117,7 @@ export const createCheckout = createServerFn({ method: "POST" })
           subtotal_cents: subtotal,
           shipping_cents: shipping,
           total_cents: total,
-          payment_provider: "mercadopago",
+          payment_provider: "culqi",
         })
         .select("id, order_number")
         .single();
@@ -132,29 +129,49 @@ export const createCheckout = createServerFn({ method: "POST" })
         .insert(lines.map((line) => ({ ...line, order_id: order.id })));
       if (itemsError) throw new Error(itemsError.message);
 
-      const preference = await createPaymentPreference({
+      return { orderId: order.id, totalCents: total, customerEmail: data.customer.email };
+    } catch (error) {
+      return { error: getCulqiErrorMessage(error) };
+    }
+  });
+
+type PaymentResult = { orderId: string; chargeId: string } | { error: string };
+
+export const processCulqiPayment = createServerFn({ method: "POST" })
+  .validator((data: unknown) =>
+    z
+      .object({
+        orderId: z.string().uuid(),
+        tokenId: z.string().regex(/^(tkn|ype)_(test|live)_[A-Za-z0-9]+$/),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }): Promise<PaymentResult> => {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: order, error: orderError } = await supabaseAdmin
+        .from("orders")
+        .select("id, order_number, email, total_cents, payment_status")
+        .eq("id", data.orderId)
+        .single();
+      if (orderError || !order) throw new Error("Pedido no encontrado.");
+      if (order.payment_status === "pagado") throw new Error("Este pedido ya fue pagado.");
+
+      const charge = await createCulqiCharge({
+        amountCents: order.total_cents,
+        email: order.email,
+        sourceId: data.tokenId,
         orderId: order.id,
         orderNumber: Number(order.order_number),
-        customerEmail: data.customer.email,
-        origin: new URL(request.url).origin,
-        items: [
-          ...lines.map((line) => ({
-            title: `${line.name}${line.size ? ` · Talla ${line.size}` : ""}`,
-            quantity: line.quantity,
-            unitPriceCents: line.unit_price_cents,
-          })),
-          ...(shipping > 0
-            ? [{ title: "Delivery a domicilio", quantity: 1, unitPriceCents: shipping }]
-            : []),
-        ],
       });
-      await supabaseAdmin
-        .from("orders")
-        .update({ provider_preference_id: preference.id })
-        .eq("id", order.id);
-      return { checkoutUrl: preference.checkoutUrl, orderId: order.id };
+      const { error: confirmError } = await supabaseAdmin.rpc("confirm_paid_order", {
+        _order_id: order.id,
+        _payment_id: charge.id,
+      });
+      if (confirmError) throw new Error(confirmError.message);
+      return { orderId: order.id, chargeId: charge.id };
     } catch (error) {
-      return { error: getPaymentErrorMessage(error) };
+      return { error: getCulqiErrorMessage(error) };
     }
   });
 
@@ -174,31 +191,12 @@ export const confirmOrder = createServerFn({ method: "POST" })
     z
       .object({
         orderId: z.string().uuid(),
-        paymentId: z.string().max(80).optional(),
       })
       .parse(data),
   )
   .handler(async ({ data }): Promise<OrderSummary> => {
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      if (data.paymentId && /^\d+$/.test(data.paymentId)) {
-        const payment = await getPayment(data.paymentId);
-        if (payment.external_reference !== data.orderId)
-          throw new Error("El pago no corresponde al pedido");
-        if (payment.status === "approved") {
-          const { error } = await supabaseAdmin.rpc("confirm_paid_order", {
-            _order_id: data.orderId,
-            _payment_id: String(payment.id),
-          });
-          if (error) throw new Error(error.message);
-        } else if (["rejected", "cancelled"].includes(payment.status)) {
-          await supabaseAdmin
-            .from("orders")
-            .update({ payment_status: "fallido", provider_payment_id: String(payment.id) })
-            .eq("id", data.orderId);
-        }
-      }
-
       const { data: order } = await supabaseAdmin
         .from("orders")
         .select("order_number, status, payment_status, total_cents, customer_name, address_line")
@@ -214,6 +212,6 @@ export const confirmOrder = createServerFn({ method: "POST" })
         addressLine: order.address_line,
       };
     } catch (error) {
-      return { error: getPaymentErrorMessage(error) };
+      return { error: getCulqiErrorMessage(error) };
     }
   });

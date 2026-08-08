@@ -42,7 +42,7 @@ function Terms() {
         <section>
           <h2 className="text-xl text-foreground">2. Pagos</h2>
           <p>
-            Los pagos se procesan de forma segura a través de Mercado Pago. Vick Moda no almacena datos de
+            Los pagos se procesan de forma segura a través de Culqi. Vick Moda no almacena datos de
             tarjetas. Un pedido se confirma únicamente cuando el pago es aprobado.
           </p>
         </section>

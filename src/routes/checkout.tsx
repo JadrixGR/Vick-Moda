@@ -10,7 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { MapPicker, type PickedLocation } from "@/components/checkout/MapPicker";
 import { useCart } from "@/lib/cart";
 import { soles } from "@/lib/format";
-import { createCheckout } from "@/lib/checkout.functions";
+import { createCheckout, processCulqiPayment } from "@/lib/checkout.functions";
+import { openCulqiCheckout } from "@/lib/culqi.browser";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -46,6 +47,11 @@ function Checkout() {
   });
   const [location, setLocation] = useState<PickedLocation | null>(null);
   const [loading, setLoading] = useState(false);
+  const [pendingOrder, setPendingOrder] = useState<{
+    orderId: string;
+    totalCents: number;
+    customerEmail: string;
+  } | null>(null);
 
   const { data: shippingConfig } = useQuery({
     queryKey: ["shipping-config"],
@@ -87,28 +93,54 @@ function Checkout() {
     }
     setLoading(true);
     try {
-      const result = await createCheckout({
-        data: {
-          customer: {
-            name: form.name.trim(),
-            phone: form.phone.trim(),
-            email: form.email.trim(),
-            addressLine: form.addressLine.trim(),
-            addressReference: form.addressReference.trim(),
-            district: location.district,
-            lat: location.lat,
-            lng: location.lng,
+      const payment =
+        pendingOrder ??
+        (await createCheckout({
+          data: {
+            customer: {
+              name: form.name.trim(),
+              phone: form.phone.trim(),
+              email: form.email.trim(),
+              addressLine: form.addressLine.trim(),
+              addressReference: form.addressReference.trim(),
+              district: location.district,
+              lat: location.lat,
+              lng: location.lng,
+            },
+            items: items.map((i) => ({
+              productId: i.productId,
+              size: i.size,
+              color: i.color,
+              quantity: i.quantity,
+            })),
           },
-          items: items.map((i) => ({
-            productId: i.productId,
-            size: i.size,
-            color: i.color,
-            quantity: i.quantity,
-          })),
+        }));
+      if ("error" in payment) throw new Error(payment.error);
+      setPendingOrder(payment);
+      await openCulqiCheckout({
+        amountCents: payment.totalCents,
+        email: payment.customerEmail,
+        onToken: (tokenId) => {
+          setLoading(true);
+          void (async () => {
+            const result = await processCulqiPayment({
+              data: { orderId: payment.orderId, tokenId },
+            });
+            if ("error" in result) {
+              toast.error(result.error);
+              setLoading(false);
+              return;
+            }
+            window.location.assign(
+              `/pedido?external_reference=${encodeURIComponent(payment.orderId)}`,
+            );
+          })();
+        },
+        onError: (message) => {
+          toast.error(message);
+          setLoading(false);
         },
       });
-      if ("error" in result) throw new Error(result.error);
-      window.location.assign(result.checkoutUrl);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo iniciar el pago");
     } finally {
@@ -262,7 +294,7 @@ function Checkout() {
               Pagar con Yape o tarjeta
             </Button>
             <p className="mt-3 text-center text-xs text-muted-foreground">
-              Serás dirigido al checkout seguro de Mercado Pago.
+              Elige únicamente Yape o tarjeta en el formulario seguro de pago.
             </p>
           </aside>
         </form>

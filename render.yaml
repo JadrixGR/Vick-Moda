@@ -30,8 +30,8 @@ services:
         sync: false
       - key: VITE_SUPABASE_PROJECT_ID
         sync: false
-      # --- Pagos (Mercado Pago Perú: tarjetas y Yape) ---
-      - key: MERCADOPAGO_ACCESS_TOKEN
+      # --- Pagos (Culqi Perú: solo tarjetas y Yape) ---
+      - key: VITE_CULQI_PUBLIC_KEY
         sync: false
-      - key: MERCADOPAGO_WEBHOOK_SECRET
+      - key: CULQI_SECRET_KEY
         sync: false

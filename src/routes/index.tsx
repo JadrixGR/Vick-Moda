@@ -95,7 +95,7 @@ function Index() {
         {[
           { icon: MapPin, title: "Ubicación en el mapa", text: "Marca tu casa antes de pagar" },
           { icon: Truck, title: "Delivery propio", text: "Entrega en Tarapoto y alrededores" },
-          { icon: CreditCard, title: "Pago seguro", text: "Tarjetas y Yape con Mercado Pago" },
+          { icon: CreditCard, title: "Pago seguro", text: "Elige tarjeta o Yape" },
         ].map((f) => (
           <div key={f.title} className="flex items-center gap-3 border border-border bg-card p-4">
             <f.icon className="h-6 w-6 text-primary" />
@@ -131,7 +131,9 @@ function Index() {
           </Link>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-          {featured?.map((p) => <ProductCard key={p.slug} product={p} />)}
+          {featured?.map((p) => (
+            <ProductCard key={p.slug} product={p} />
+          ))}
         </div>
       </section>
 

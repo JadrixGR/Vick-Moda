@@ -19,8 +19,7 @@ type Summary = {
 export const Route = createFileRoute("/pedido")({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { payment_id?: string | undefined; external_reference?: string | undefined } => ({
-    payment_id: typeof search["payment_id"] === "string" ? search["payment_id"] : undefined,
+  ): { external_reference?: string | undefined } => ({
     external_reference:
       typeof search["external_reference"] === "string" ? search["external_reference"] : undefined,
   }),
@@ -36,7 +35,7 @@ export const Route = createFileRoute("/pedido")({
 });
 
 function Pedido() {
-  const { payment_id: paymentId, external_reference: orderId } = Route.useSearch();
+  const { external_reference: orderId } = Route.useSearch();
   const { clear } = useCart();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +46,7 @@ function Pedido() {
       return;
     }
     void (async () => {
-      const result = await confirmOrder({ data: { orderId, paymentId } });
+      const result = await confirmOrder({ data: { orderId } });
       if ("error" in result) {
         setError(result.error);
         return;
@@ -56,7 +55,7 @@ function Pedido() {
       if (result.paymentStatus === "pagado") clear();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderId, paymentId]);
+  }, [orderId]);
 
   return (
     <div className="min-h-screen bg-background">

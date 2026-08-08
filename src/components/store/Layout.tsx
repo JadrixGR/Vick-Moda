@@ -153,7 +153,7 @@ export function Footer() {
         <div className="text-sm">
           <h3 className="mb-2 text-base font-semibold">Ayuda</h3>
           <p className="text-muted-foreground">Cambios y devoluciones en 7 días</p>
-          <p className="text-muted-foreground">Pagos seguros con Mercado Pago</p>
+          <p className="text-muted-foreground">Pagos seguros con tarjeta o Yape</p>
         </div>
         <div className="text-sm">
           <h3 className="mb-2 text-base font-semibold">Legal</h3>
