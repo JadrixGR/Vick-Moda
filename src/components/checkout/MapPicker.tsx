@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import { Loader2, LocateFixed, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-const LIMA: [number, number] = [-12.0464, -77.0428];
+const TARAPOTO: [number, number] = [-6.4869, -76.3653];
 let leafletLoader: Promise<typeof import("leaflet")> | null = null;
 
 function loadLeaflet(): Promise<typeof import("leaflet")> {
@@ -39,10 +39,10 @@ export function MapPicker({
     loadLeaflet()
       .then((leaflet) => {
         if (cancelled || !containerRef.current) return;
-        const initial: [number, number] = value ? [value.lat, value.lng] : LIMA;
+        const initial: [number, number] = value ? [value.lat, value.lng] : TARAPOTO;
         const map = leaflet
           .map(containerRef.current, { zoomControl: true })
-          .setView(initial, value ? 17 : 12);
+          .setView(initial, value ? 17 : 14);
         leaflet
           .tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
             maxZoom: 19,

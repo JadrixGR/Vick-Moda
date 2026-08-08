@@ -26,6 +26,10 @@ function getPool(): pg.Pool {
 const schema = String.raw`
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
+CREATE TABLE IF NOT EXISTS app_migrations (
+  version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text NOT NULL UNIQUE,
   password_hash text NOT NULL, full_name text NOT NULL DEFAULT '', phone text NOT NULL DEFAULT '',
@@ -112,11 +116,29 @@ ON CONFLICT (slug) DO NOTHING;
 
 INSERT INTO store_settings (id) VALUES (true) ON CONFLICT (id) DO NOTHING;
 INSERT INTO delivery_zones (id,name,price_cents,center_lat,center_lng,radius_km,active,sort_order) VALUES
- ('5f1999fc-26ff-40fd-8ebf-4cf243288d07','Tarapoto Centro',500,-6.4869,-76.3653,2.5,true,1),
- ('8533d75b-1fe4-487e-9789-9b9d79a97dbb','Morales',700,-6.4772,-76.3822,2.5,true,2),
- ('0f7fc7a4-0453-4878-bd5f-3faa87e785c1','La Banda de Shilcayo',700,-6.4931,-76.3452,3,true,3),
- ('3cb50f39-0308-4455-aa6a-807187b7165a','Zona periférica',1200,-6.4869,-76.3653,12,true,4)
+ ('5f1999fc-26ff-40fd-8ebf-4cf243288d07','Tarapoto Centro',500,-6.4869,-76.3653,4.5,true,1),
+ ('8533d75b-1fe4-487e-9789-9b9d79a97dbb','Morales',700,-6.4772,-76.3822,4.5,true,2),
+ ('0f7fc7a4-0453-4878-bd5f-3faa87e785c1','La Banda de Shilcayo',700,-6.4931,-76.3452,4.5,true,3),
+ ('3cb50f39-0308-4455-aa6a-807187b7165a','Tarapoto y alrededores',1200,-6.4869,-76.3653,18,true,4)
 ON CONFLICT (id) DO NOTHING;
+
+DO $migration$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM app_migrations WHERE version = '2026-08-08-delivery-coverage-v2'
+  ) THEN
+    UPDATE delivery_zones SET radius_km=4.5, updated_at=now()
+      WHERE id IN (
+        '5f1999fc-26ff-40fd-8ebf-4cf243288d07',
+        '8533d75b-1fe4-487e-9789-9b9d79a97dbb',
+        '0f7fc7a4-0453-4878-bd5f-3faa87e785c1'
+      );
+    UPDATE delivery_zones SET name='Tarapoto y alrededores', radius_km=18, updated_at=now()
+      WHERE id='3cb50f39-0308-4455-aa6a-807187b7165a';
+    INSERT INTO app_migrations (version) VALUES ('2026-08-08-delivery-coverage-v2');
+  END IF;
+END
+$migration$;
 `;
 
 export async function ensureDatabase(): Promise<void> {

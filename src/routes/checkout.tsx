@@ -53,7 +53,11 @@ function Checkout() {
     customerEmail: string;
   } | null>(null);
 
-  const { data: shippingConfig } = useQuery({
+  const {
+    data: shippingConfig,
+    isPending: shippingPending,
+    isError: shippingError,
+  } = useQuery({
     queryKey: ["shipping-config"],
     queryFn: async () => {
       const config = await getShippingConfig();
@@ -73,6 +77,8 @@ function Checkout() {
   });
   const shipping = quote.cents;
   const total = subtotalCents + shipping;
+  const deliveryReady = Boolean(shippingConfig) && !shippingError;
+  const locationOutOfRange = deliveryReady && quote.outOfRange;
 
   const onLocation = (loc: PickedLocation) => {
     setLocation(loc);
@@ -260,11 +266,15 @@ function Checkout() {
                 <dd>
                   {!location
                     ? "Marca tu ubicación"
-                    : quote.outOfRange
-                      ? "—"
-                      : shipping === 0
-                        ? "Gratis"
-                        : soles(shipping)}
+                    : shippingPending
+                      ? "Calculando…"
+                      : shippingError
+                        ? "No disponible"
+                        : quote.outOfRange
+                          ? "—"
+                          : shipping === 0
+                            ? "Gratis"
+                            : soles(shipping)}
                 </dd>
               </div>
               <div className="flex justify-between border-t border-border pt-2 text-base font-bold">
@@ -272,7 +282,13 @@ function Checkout() {
                 <dd>{soles(total)}</dd>
               </div>
             </dl>
-            {quote.outOfRange ? (
+            {shippingError ? (
+              <p className="mt-3 border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                No se pudo cargar la configuración del delivery. Actualiza la página para volver a
+                intentarlo.
+              </p>
+            ) : null}
+            {locationOutOfRange ? (
               <p className="mt-3 border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
                 Tu ubicación está fuera de nuestra zona de reparto. Escríbenos por WhatsApp al +51
                 999 999 999 para coordinar la entrega.
@@ -282,7 +298,7 @@ function Checkout() {
               type="submit"
               size="lg"
               className="mt-5 w-full"
-              disabled={loading || quote.outOfRange}
+              disabled={loading || !deliveryReady || locationOutOfRange}
             >
               {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               Pagar con Yape o tarjeta
