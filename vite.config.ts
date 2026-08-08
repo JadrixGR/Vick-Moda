@@ -6,10 +6,18 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+const renderNitroOptions = {
+  preset: "node-server",
+  // A root server.js is kept only as Render's process entry point. Do not let
+  // Nitro bundle it as request middleware while the output is being created.
+  serverEntry: false,
+};
+
 export default defineConfig({
+  nitro: renderNitroOptions,
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
-    server: { entry: "server" },
+    server: { entry: "src/server.ts" },
   },
 });

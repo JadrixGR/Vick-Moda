@@ -12,7 +12,7 @@ Opción A (recomendada): sube el repo a GitHub/GitLab y en Render usa
 Opción B (manual): **New → Web Service**
 
 - Runtime: **Node**
-- Build Command: `npm install && npm run build:node`
+- Build Command: `bun install --frozen-lockfile && bun run build:node`
 - Start Command: `npm run start`
 - Health Check Path: `/`
 
@@ -25,6 +25,7 @@ build, así que deben existir **antes** de construir):
 | --- | --- |
 | `NITRO_PRESET` | `node-server` |
 | `NODE_VERSION` | `22` |
+| `BUN_VERSION` | `1.3.14` |
 | `VITE_SUPABASE_URL`, `SUPABASE_URL` | Backend |
 | `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PUBLISHABLE_KEY` | Backend (clave pública) |
 | `VITE_SUPABASE_PROJECT_ID` | Backend |
@@ -54,4 +55,8 @@ https://TU-APP.onrender.com/api/public/payments/webhook?env=live
 
 - Render inyecta `PORT`; el servidor Node de Nitro lo respeta automáticamente.
 - La salida del build queda en `.output/` (ya está en `.gitignore`).
-- Ejecutar en local igual que en Render: `npm run build:node && npm run start`.
+- `server.js` es una entrada de compatibilidad: permite arrancar tanto con
+  `npm run start` como con `node server.js` y carga el servidor generado en
+  `.output/server/index.mjs`.
+- Ejecutar en local igual que en Render:
+  `bun install --frozen-lockfile && bun run build:node && bun run start`.
