@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { soles } from "@/lib/format";
+import { resolveProductImage } from "@/lib/product-image";
 
 export const Route = createFileRoute("/admin")({
   ssr: false,
@@ -472,7 +473,11 @@ function Products() {
         <ul className="mt-3 divide-y divide-border">
           {products?.map((p) => (
             <li key={p.id} className="flex items-center gap-3 py-2">
-              <img src={p.images?.[0] ?? ""} alt={p.name} className="h-14 w-12 object-cover" />
+              <img
+                src={resolveProductImage(p.images?.[0])}
+                alt={p.name}
+                className="h-14 w-12 object-cover"
+              />
               <div className="flex-1 text-sm">
                 <p className="font-medium">{p.name}</p>
                 <p className="text-muted-foreground">

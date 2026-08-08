@@ -12,7 +12,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import logoAsset from "@/assets/vick-moda-logo.png.asset.json";
+
+const LOGO_URL = "/favicon.png";
 
 export function Header() {
   const { count } = useCart();
@@ -44,7 +45,7 @@ export function Header() {
       <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
         <Link to="/" className="flex shrink-0 items-center gap-2">
           <img
-            src={logoAsset.url}
+            src={LOGO_URL}
             alt="Logo de Vick Moda"
             className="h-12 w-12 object-contain"
             width={48}
@@ -139,7 +140,7 @@ export function Footer() {
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:grid-cols-4">
         <div>
           <img
-            src={logoAsset.url}
+            src={LOGO_URL}
             alt="Vick Moda"
             className="h-16 w-16 object-contain"
             width={64}

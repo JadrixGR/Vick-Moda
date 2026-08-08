@@ -3,10 +3,41 @@ import { Loader2, LocateFixed, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { reverseGeocode } from "@/lib/maps.functions";
 
+type LatLngLiteral = { lat: number; lng: number };
+type MapMouseEvent = { latLng?: { lat: () => number; lng: () => number } };
+type MapsListener = { remove: () => void };
+type MapInstance = {
+  panTo: (position: LatLngLiteral) => void;
+  setZoom: (zoom: number) => void;
+  addListener: (event: "click", listener: (event: MapMouseEvent) => void) => MapsListener;
+};
+type MarkerInstance = {
+  setPosition: (position: LatLngLiteral) => void;
+  addListener: (event: "dragend", listener: (event: MapMouseEvent) => void) => MapsListener;
+};
+
 declare global {
   interface Window {
-    google?: any;
+    google?: {
+      maps: {
+        Map: new (
+          container: HTMLElement,
+          options: {
+            center: LatLngLiteral;
+            zoom: number;
+            disableDefaultUI: boolean;
+            zoomControl: boolean;
+          },
+        ) => MapInstance;
+        Marker: new (options: {
+          map: MapInstance;
+          position: LatLngLiteral;
+          draggable: boolean;
+        }) => MarkerInstance;
+      };
+    };
     __initVickMap?: () => void;
+    gm_authFailure?: () => void;
   }
 }
 
@@ -19,15 +50,37 @@ function loadMaps(): Promise<void> {
   if (window.google?.maps) return Promise.resolve();
   if (mapsLoader) return mapsLoader;
 
-  const key = import.meta.env["VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY"];
-  const channel = import.meta.env["VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_TRACKING_ID"];
+  const key = import.meta.env["VITE_GOOGLE_MAPS_API_KEY"];
+  if (!key) {
+    return Promise.reject(new Error("Falta configurar VITE_GOOGLE_MAPS_API_KEY"));
+  }
 
   mapsLoader = new Promise<void>((resolve, reject) => {
-    window.__initVickMap = () => resolve();
+    window.__initVickMap = () => {
+      if (window.google?.maps) resolve();
+      else reject(new Error("Google Maps no terminó de cargar"));
+    };
+    window.gm_authFailure = () => {
+      mapsLoader = null;
+      reject(new Error("Google rechazó la clave del mapa. Revisa la API, facturación y dominio."));
+    };
+
+    const params = new URLSearchParams({
+      key,
+      loading: "async",
+      callback: "__initVickMap",
+      language: "es",
+      region: "PE",
+      v: "weekly",
+    });
     const script = document.createElement("script");
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${key}&loading=async&callback=__initVickMap&channel=${channel}&language=es&region=PE`;
+    script.id = "vick-google-maps";
+    script.src = `https://maps.googleapis.com/maps/api/js?${params.toString()}`;
     script.async = true;
-    script.onerror = () => reject(new Error("No se pudo cargar Google Maps"));
+    script.onerror = () => {
+      mapsLoader = null;
+      reject(new Error("No se pudo descargar Google Maps"));
+    };
     document.head.appendChild(script);
   });
   return mapsLoader;
@@ -40,11 +93,11 @@ export function MapPicker({
   onChange,
 }: {
   value: PickedLocation | null;
-  onChange: (loc: PickedLocation) => void;
+  onChange: (location: PickedLocation) => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const markerRef = useRef<any>(null);
-  const mapRef = useRef<any>(null);
+  const markerRef = useRef<MarkerInstance | null>(null);
+  const mapRef = useRef<MapInstance | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadingAddress, setLoadingAddress] = useState(false);
@@ -56,9 +109,11 @@ export function MapPicker({
     const result = await reverseGeocode({ data: { lat, lng } });
     setLoadingAddress(false);
     if ("error" in result) {
+      setError(result.error);
       onChange({ lat, lng, address: "", district: "" });
       return;
     }
+    setError(null);
     onChange({ lat, lng, address: result.address, district: result.district });
   };
 
@@ -79,27 +134,37 @@ export function MapPicker({
           position: value ? { lat: value.lat, lng: value.lng } : LIMA,
           draggable: true,
         });
-        markerRef.current.addListener("dragend", (e: any) => {
-          void place(e.latLng.lat(), e.latLng.lng());
+        markerRef.current.addListener("dragend", (event) => {
+          if (event.latLng) void place(event.latLng.lat(), event.latLng.lng());
         });
-        map.addListener("click", (e: any) => {
-          void place(e.latLng.lat(), e.latLng.lng());
+        map.addListener("click", (event) => {
+          if (event.latLng) void place(event.latLng.lat(), event.latLng.lng());
         });
         setReady(true);
       })
-      .catch(() => setError("No se pudo cargar el mapa. Revisa tu conexión."));
+      .catch((loadError: unknown) =>
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : "No se pudo cargar el mapa. Revisa tu conexión.",
+        ),
+      );
     return () => {
       cancelled = true;
     };
+    // The map is intentionally created once; location updates happen through place().
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const useMyLocation = () => {
-    if (!navigator.geolocation) return;
+    if (!navigator.geolocation) {
+      setError("Tu navegador no permite obtener la ubicación.");
+      return;
+    }
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      (position) => {
         mapRef.current?.setZoom(17);
-        void place(pos.coords.latitude, pos.coords.longitude);
+        void place(position.coords.latitude, position.coords.longitude);
       },
       () => setError("Activa los permisos de ubicación para usar esta opción."),
     );

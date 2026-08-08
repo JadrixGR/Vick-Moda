@@ -30,26 +30,29 @@ build, así que deben existir **antes** de construir):
 | `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PUBLISHABLE_KEY` | Backend (clave pública) |
 | `VITE_SUPABASE_PROJECT_ID` | Backend |
 | `SUPABASE_SERVICE_ROLE_KEY` | Operaciones de admin en el servidor |
-| `VITE_PAYMENTS_CLIENT_TOKEN` | Stripe en el navegador (`pk_test_…` / `pk_live_…`) |
-| `STRIPE_SANDBOX_API_KEY` / `STRIPE_LIVE_API_KEY` | Stripe en el servidor |
-| `PAYMENTS_SANDBOX_WEBHOOK_SECRET` / `PAYMENTS_LIVE_WEBHOOK_SECRET` | Firma del webhook |
-| `LOVABLE_API_KEY` | Gateway de Stripe / Google Maps |
-| `GOOGLE_MAPS_API_KEY` | Geocodificación en el servidor |
-| `VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY` | Mapa en el navegador |
+| `VITE_STRIPE_PUBLISHABLE_KEY` | Clave pública directa de Stripe (`pk_test_…` / `pk_live_…`) |
+| `STRIPE_SECRET_KEY` | Clave secreta directa de Stripe (`sk_test_…` / `sk_live_…`) |
+| `STRIPE_WEBHOOK_SECRET` | Secreto del endpoint de webhook (`whsec_…`) |
+| `VITE_GOOGLE_MAPS_API_KEY` | Clave de navegador para Maps JavaScript API |
+| `GOOGLE_MAPS_API_KEY` | Clave de servidor para Geocoding API |
 
-> Si usas Stripe y Google Maps directamente (sin el gateway de Lovable), pon en
-> `STRIPE_*` tu clave secreta y en `GOOGLE_MAPS_API_KEY` tu clave de Google.
+No se utiliza `LOVABLE_API_KEY` ni ningún gateway de Lovable. Las tres claves de
+Stripe deben pertenecer a la misma cuenta y al mismo modo (prueba o producción).
+Para Google se recomiendan dos claves: la de navegador restringida por dominio y
+la de servidor restringida a Geocoding API.
 
 ## 3. Webhook de Stripe
 
 Ya en producción, en el panel de Stripe apunta el webhook a:
 
 ```
-https://TU-APP.onrender.com/api/public/payments/webhook?env=live
+https://TU-APP.onrender.com/api/public/payments/webhook
 ```
 
-(para pruebas usa `?env=sandbox`) y copia el secreto de firma a
-`PAYMENTS_LIVE_WEBHOOK_SECRET` / `PAYMENTS_SANDBOX_WEBHOOK_SECRET`.
+Suscribe el endpoint a `checkout.session.completed`,
+`checkout.session.async_payment_succeeded`,
+`checkout.session.async_payment_failed` y `checkout.session.expired`. Copia su
+secreto de firma a `STRIPE_WEBHOOK_SECRET`.
 
 ## 4. Notas
 

@@ -8,6 +8,7 @@ import { Footer, Header } from "@/components/store/Layout";
 import { Button } from "@/components/ui/button";
 import { discountPercent, soles } from "@/lib/format";
 import { useCart } from "@/lib/cart";
+import { resolveProductImage } from "@/lib/product-image";
 
 export const Route = createFileRoute("/producto/$slug")({
   head: ({ params }) => ({
@@ -79,7 +80,7 @@ function ProductoDetalle() {
       productId: product.id,
       slug: product.slug,
       name: product.name,
-      image: product.images?.[0] ?? "",
+      image: resolveProductImage(product.images?.[0]),
       priceCents: product.price_cents,
       size: size || (sizes[0] ?? ""),
       color: color || (colors[0] ?? ""),
@@ -95,7 +96,7 @@ function ProductoDetalle() {
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-8 md:grid-cols-2">
         <div className="relative overflow-hidden border border-border bg-card">
           <img
-            src={product.images?.[0] ?? ""}
+            src={resolveProductImage(product.images?.[0])}
             alt={product.name}
             className="aspect-[4/5] w-full object-cover"
           />

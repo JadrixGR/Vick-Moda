@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { discountPercent, soles } from "@/lib/format";
+import { resolveProductImage } from "@/lib/product-image";
 
 export type ProductCardData = {
   slug: string;
@@ -21,7 +22,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
     >
       <div className="relative aspect-[4/5] overflow-hidden bg-muted">
         <img
-          src={product.images[0] ?? ""}
+          src={resolveProductImage(product.images[0])}
           alt={product.name}
           loading="lazy"
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"

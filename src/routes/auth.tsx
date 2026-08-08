@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import logoAsset from "@/assets/vick-moda-logo.png.asset.json";
+
+const LOGO_URL = "/favicon.png";
 
 const searchSchema = z.object({
   redirect: z.string().optional(),
@@ -63,7 +64,7 @@ function AuthPage() {
     <div className="min-h-screen bg-background">
       <Header />
       <main className="mx-auto w-full max-w-md px-4 py-10">
-        <img src={logoAsset.url} alt="Vick Moda" className="mx-auto h-24 w-24 object-contain" />
+        <img src={LOGO_URL} alt="Vick Moda" className="mx-auto h-24 w-24 object-contain" />
         <h1 className="mt-4 text-center text-2xl">Tu cuenta Vick Moda</h1>
         <p className="mt-1 text-center text-sm text-muted-foreground">
           Compra más rápido y haz seguimiento de tus pedidos.

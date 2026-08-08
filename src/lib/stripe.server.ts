@@ -1,99 +1,44 @@
 import Stripe from "stripe";
 
-const getEnv = (key: string): string => {
+function getEnv(key: string): string {
   const value = process.env[key];
-  if (!value) throw new Error(`${key} is not configured`);
+  if (!value) throw new Error(`${key} no está configurado`);
   return value;
-};
-
-export type StripeEnv = "sandbox" | "live";
-
-const GATEWAY_STRIPE_BASE = "https://connector-gateway.lovable.dev/stripe";
-
-export function getConnectionApiKey(env: StripeEnv): string {
-  return env === "sandbox"
-    ? getEnv("STRIPE_SANDBOX_API_KEY")
-    : getEnv("STRIPE_LIVE_API_KEY");
 }
 
-export function createStripeClient(env: StripeEnv): Stripe {
-  const connectionApiKey = getConnectionApiKey(env);
-  const lovableApiKey = getEnv("LOVABLE_API_KEY");
+let stripeClient: Stripe | null = null;
 
-  return new Stripe(connectionApiKey, {
-    apiVersion: "2026-03-25.dahlia",
-    httpClient: Stripe.createFetchHttpClient((input, init) => {
-      const stripeUrl = input instanceof Request ? input.url : input.toString();
-      const gatewayUrl = stripeUrl.replace("https://api.stripe.com", GATEWAY_STRIPE_BASE);
-      return fetch(gatewayUrl, {
-        ...init,
-        headers: {
-          ...Object.fromEntries(
-            new Headers(
-              init?.headers ?? (input instanceof Request ? input.headers : undefined),
-            ).entries(),
-          ),
-          "X-Connection-Api-Key": connectionApiKey,
-          "Lovable-API-Key": lovableApiKey,
-        },
-      });
-    }),
-  });
+export function createStripeClient(): Stripe {
+  if (stripeClient) return stripeClient;
+
+  const secretKey = getEnv("STRIPE_SECRET_KEY");
+  if (!/^sk_(test|live)_/.test(secretKey)) {
+    throw new Error("STRIPE_SECRET_KEY no contiene una clave secreta válida de Stripe");
+  }
+
+  stripeClient = new Stripe(secretKey);
+  return stripeClient;
 }
 
 export function getStripeErrorMessage(error: unknown): string {
   if (error && typeof error === "object") {
-    const stripeError = error as {
-      message?: string;
-      type?: string;
-      code?: string;
-      raw?: { message?: string; type?: string; code?: string };
-    };
+    const stripeError = error as { message?: string; raw?: { message?: string } };
     const message = stripeError.raw?.message ?? stripeError.message;
     if (message) return message;
   }
-  return "Stripe request failed";
+  return "Stripe no pudo procesar la solicitud";
 }
 
-export async function verifyWebhook(
-  req: Request,
-  env: StripeEnv,
-): Promise<{ type: string; data: { object: any } }> {
-  const signature = req.headers.get("stripe-signature");
-  const body = await req.text();
-  const secret =
-    env === "sandbox"
-      ? getEnv("PAYMENTS_SANDBOX_WEBHOOK_SECRET")
-      : getEnv("PAYMENTS_LIVE_WEBHOOK_SECRET");
+export async function verifyWebhook(request: Request): Promise<Stripe.Event> {
+  const signature = request.headers.get("stripe-signature");
+  if (!signature) throw new Error("Falta la firma de Stripe");
 
-  if (!signature || !body) throw new Error("Missing signature or body");
+  const rawBody = await request.text();
+  if (!rawBody) throw new Error("El webhook no contiene datos");
 
-  let timestamp: string | undefined;
-  const v1Signatures: string[] = [];
-  for (const part of signature.split(",")) {
-    const [key, value] = part.split("=", 2);
-    if (key === "t") timestamp = value;
-    if (key === "v1" && value) v1Signatures.push(value);
-  }
-  if (!timestamp || v1Signatures.length === 0) throw new Error("Invalid signature format");
-
-  const age = Math.abs(Date.now() / 1000 - Number(timestamp));
-  if (age > 300) throw new Error("Webhook timestamp too old");
-
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
+  return createStripeClient().webhooks.constructEventAsync(
+    rawBody,
+    signature,
+    getEnv("STRIPE_WEBHOOK_SECRET"),
   );
-  const signed = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(`${timestamp}.${body}`),
-  );
-  const expected = Buffer.from(new Uint8Array(signed)).toString("hex");
-  if (!v1Signatures.includes(expected)) throw new Error("Invalid webhook signature");
-
-  return JSON.parse(body);
 }

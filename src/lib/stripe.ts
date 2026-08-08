@@ -1,27 +1,17 @@
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
 
-type StripeEnv = "sandbox" | "live";
+const publishableKey = import.meta.env["VITE_STRIPE_PUBLISHABLE_KEY"];
 
-const clientToken = import.meta.env["VITE_PAYMENTS_CLIENT_TOKEN"];
-
-function paymentsEnvironment(): StripeEnv {
-  if (clientToken?.startsWith("pk_test_")) return "sandbox";
-  if (clientToken?.startsWith("pk_live_")) return "live";
-  throw new Error(
-    "Los pagos aún no están configurados para esta versión. Completa la activación de Stripe en tu proyecto de Lovable.",
-  );
+function requirePublishableKey(): string {
+  if (!publishableKey || !/^pk_(test|live)_/.test(publishableKey)) {
+    throw new Error("Configura VITE_STRIPE_PUBLISHABLE_KEY con la clave pública de Stripe.");
+  }
+  return publishableKey;
 }
 
 let stripePromise: Promise<Stripe | null> | null = null;
 
 export function getStripe(): Promise<Stripe | null> {
-  if (!stripePromise) {
-    paymentsEnvironment();
-    stripePromise = loadStripe(clientToken as string);
-  }
+  if (!stripePromise) stripePromise = loadStripe(requirePublishableKey());
   return stripePromise;
-}
-
-export function getStripeEnvironment(): StripeEnv {
-  return paymentsEnvironment();
 }

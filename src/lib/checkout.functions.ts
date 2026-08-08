@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { type StripeEnv, createStripeClient, getStripeErrorMessage } from "@/lib/stripe.server";
+import { createStripeClient, getStripeErrorMessage } from "@/lib/stripe.server";
+import { resolveProductImage } from "@/lib/product-image";
 import {
   DEFAULT_SHIPPING,
   quoteShipping,
@@ -10,7 +11,6 @@ import {
 
 
 const CartInput = z.object({
-  environment: z.enum(["sandbox", "live"]),
   customer: z.object({
     name: z.string().trim().min(2).max(80),
     phone: z.string().trim().min(6).max(20),
@@ -32,18 +32,18 @@ const CartInput = z.object({
     )
     .min(1)
     .max(30),
-  returnUrl: z.string().url(),
 });
 
 type CheckoutResult = { clientSecret: string; orderId: string } | { error: string };
 
 export const createCheckout = createServerFn({ method: "POST" })
-  .inputValidator((data: unknown) => CartInput.parse(data))
+  .validator((data: unknown) => CartInput.parse(data))
   .handler(async ({ data }): Promise<CheckoutResult> => {
     try {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { getRequest } = await import("@tanstack/react-start/server");
-      const authHeader = getRequest().headers.get("Authorization") ?? "";
+      const request = getRequest();
+      const authHeader = request.headers.get("Authorization") ?? "";
       const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
       let userId: string | null = null;
       if (token) {
@@ -68,7 +68,7 @@ export const createCheckout = createServerFn({ method: "POST" })
           name: product.name,
           size: item.size,
           color: item.color,
-          image: product.images?.[0] ?? "",
+          image: resolveProductImage(product.images?.[0]),
           unit_price_cents: product.price_cents,
           quantity: item.quantity,
         };
@@ -123,11 +123,11 @@ export const createCheckout = createServerFn({ method: "POST" })
         .insert(lines.map((l) => ({ ...l, order_id: order.id })));
       if (itemsError) throw new Error(itemsError.message);
 
-      const stripe = createStripeClient(data.environment as StripeEnv);
+      const stripe = createStripeClient();
       const session = await stripe.checkout.sessions.create({
         mode: "payment",
         ui_mode: "embedded_page",
-        return_url: data.returnUrl,
+        return_url: `${new URL(request.url).origin}/pedido?session_id={CHECKOUT_SESSION_ID}`,
         customer_email: data.customer.email,
         line_items: [
           ...lines.map((l) => ({
@@ -164,7 +164,8 @@ export const createCheckout = createServerFn({ method: "POST" })
         .update({ stripe_session_id: session.id })
         .eq("id", order.id);
 
-      return { clientSecret: session.client_secret ?? "", orderId: order.id };
+      if (!session.client_secret) throw new Error("Stripe no devolvió el secreto de Checkout");
+      return { clientSecret: session.client_secret, orderId: order.id };
     } catch (error) {
       return { error: getStripeErrorMessage(error) };
     }
@@ -182,14 +183,10 @@ type OrderSummary =
   | { error: string };
 
 export const confirmOrder = createServerFn({ method: "POST" })
-  .inputValidator((data: unknown) =>
-    z
-      .object({ sessionId: z.string().min(10).max(200), environment: z.enum(["sandbox", "live"]) })
-      .parse(data),
-  )
+  .validator((data: unknown) => z.object({ sessionId: z.string().min(10).max(200) }).parse(data))
   .handler(async ({ data }): Promise<OrderSummary> => {
     try {
-      const stripe = createStripeClient(data.environment as StripeEnv);
+      const stripe = createStripeClient();
       const session = await stripe.checkout.sessions.retrieve(data.sessionId);
       const orderId = session.metadata?.["order_id"];
       if (!orderId) throw new Error("Pedido no encontrado");

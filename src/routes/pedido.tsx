@@ -5,7 +5,6 @@ import { Footer, Header } from "@/components/store/Layout";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/cart";
 import { soles } from "@/lib/format";
-import { getStripeEnvironment } from "@/lib/stripe";
 import { confirmOrder } from "@/lib/checkout.functions";
 
 type Summary = {
@@ -44,9 +43,7 @@ function Pedido() {
       return;
     }
     void (async () => {
-      const result = await confirmOrder({
-        data: { sessionId, environment: getStripeEnvironment() },
-      });
+      const result = await confirmOrder({ data: { sessionId } });
       if ("error" in result) {
         setError(result.error);
         return;

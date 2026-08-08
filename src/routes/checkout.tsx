@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { MapPicker, type PickedLocation } from "@/components/checkout/MapPicker";
 import { useCart } from "@/lib/cart";
 import { soles } from "@/lib/format";
-import { getStripe, getStripeEnvironment } from "@/lib/stripe";
+import { getStripe } from "@/lib/stripe";
 import { createCheckout } from "@/lib/checkout.functions";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -38,11 +38,11 @@ export const Route = createFileRoute("/checkout")({
 });
 
 function TestBanner() {
-  const token = import.meta.env["VITE_PAYMENTS_CLIENT_TOKEN"];
+  const token = import.meta.env["VITE_STRIPE_PUBLISHABLE_KEY"];
   if (!token) {
     return (
       <div className="bg-destructive px-4 py-2 text-center text-sm text-destructive-foreground">
-        Los pagos en producción aún no están activados.
+        Stripe aún no está configurado. Agrega VITE_STRIPE_PUBLISHABLE_KEY en Render.
       </div>
     );
   }
@@ -112,7 +112,6 @@ function Checkout() {
     try {
       const result = await createCheckout({
         data: {
-          environment: getStripeEnvironment(),
           customer: {
             name: form.name.trim(),
             phone: form.phone.trim(),
@@ -129,7 +128,6 @@ function Checkout() {
             color: i.color,
             quantity: i.quantity,
           })),
-          returnUrl: `${window.location.origin}/pedido?session_id={CHECKOUT_SESSION_ID}`,
         },
       });
       if ("error" in result) throw new Error(result.error);

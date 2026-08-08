@@ -4,6 +4,7 @@ import { Footer, Header } from "@/components/store/Layout";
 import { Button } from "@/components/ui/button";
 import { itemKey, useCart } from "@/lib/cart";
 import { soles } from "@/lib/format";
+import { resolveProductImage } from "@/lib/product-image";
 
 export const Route = createFileRoute("/carrito")({
   head: () => ({
@@ -42,7 +43,7 @@ function Carrito() {
                   className="flex gap-4 border border-border bg-card p-3"
                 >
                   <img
-                    src={item.image}
+                    src={resolveProductImage(item.image)}
                     alt={item.name}
                     loading="lazy"
                     className="h-28 w-24 shrink-0 object-cover"
