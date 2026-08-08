@@ -38,10 +38,7 @@ function Carrito() {
           ) : (
             <ul className="mt-6 space-y-3">
               {items.map((item) => (
-                <li
-                  key={itemKey(item)}
-                  className="flex gap-4 border border-border bg-card p-3"
-                >
+                <li key={itemKey(item)} className="flex gap-4 border border-border bg-card p-3">
                   <img
                     src={resolveProductImage(item.image)}
                     alt={item.name}

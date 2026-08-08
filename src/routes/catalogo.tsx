@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { getCatalogProducts } from "@/lib/storefront.functions";
 import { Footer, Header } from "@/components/store/Layout";
 import { ProductCard } from "@/components/store/ProductCard";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,8 @@ export const Route = createFileRoute("/catalogo")({
       { title: "Catálogo de ropa | Vick Moda" },
       {
         name: "description",
-        content: "Explora vestidos, casacas, chompas y polos con descuentos y delivery a domicilio.",
+        content:
+          "Explora vestidos, casacas, chompas y polos con descuentos y delivery a domicilio.",
       },
       { property: "og:title", content: "Catálogo de ropa | Vick Moda" },
       { property: "og:description", content: "Toda la colección Vick Moda en un solo lugar." },
@@ -33,17 +34,7 @@ function Catalogo() {
 
   const { data: products, isLoading } = useQuery({
     queryKey: ["catalog", categoria, oferta],
-    queryFn: async () => {
-      let query = supabase
-        .from("products")
-        .select("slug, name, brand, price_cents, compare_at_cents, images, categories(slug, name)")
-        .eq("active", true)
-        .order("created_at", { ascending: false });
-      if (oferta) query = query.not("compare_at_cents", "is", null);
-      const { data, error } = await query;
-      if (error) throw error;
-      return (data ?? []).filter((p: any) => !categoria || p.categories?.slug === categoria);
-    },
+    queryFn: () => getCatalogProducts({ data: { category: categoria, offer: oferta } }),
   });
 
   const filtered = (products ?? []).filter((p) =>
@@ -52,9 +43,9 @@ function Catalogo() {
 
   const title = oferta
     ? "Ofertas"
-    : ((products?.[0] as any)?.categories?.name && categoria
-      ? (products?.[0] as any).categories.name
-      : "Todos los productos");
+    : products?.[0]?.category_name && categoria
+      ? products[0].category_name
+      : "Todos los productos";
 
   return (
     <div className="min-h-screen bg-background">
@@ -75,7 +66,7 @@ function Catalogo() {
         ) : (
           <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
             {filtered.map((p) => (
-              <ProductCard key={p.slug} product={p as any} />
+              <ProductCard key={p.slug} product={p} />
             ))}
           </div>
         )}

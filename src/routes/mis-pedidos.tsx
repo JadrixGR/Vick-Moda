@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { getMyOrders } from "@/lib/storefront.functions";
 import { Footer, Header } from "@/components/store/Layout";
 import { useAuth } from "@/hooks/useAuth";
 import { soles } from "@/lib/format";
@@ -37,14 +37,7 @@ function MyOrders() {
   const { data: orders } = useQuery({
     queryKey: ["mis-pedidos", user?.id],
     enabled: !!user,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("orders")
-        .select("id, order_number, status, total_cents, created_at, address_line, order_items(*)")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => getMyOrders(),
   });
 
   return (

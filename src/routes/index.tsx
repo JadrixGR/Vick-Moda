@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CreditCard, MapPin, Truck } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { getCategories, getFeaturedProducts } from "@/lib/storefront.functions";
 import { Footer, Header } from "@/components/store/Layout";
 import { ProductCard } from "@/components/store/ProductCard";
 import { Button } from "@/components/ui/button";
@@ -29,28 +29,12 @@ export const Route = createFileRoute("/")({
 function Index() {
   const { data: featured } = useQuery({
     queryKey: ["featured-products"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("products")
-        .select("slug, name, brand, price_cents, compare_at_cents, images")
-        .eq("active", true)
-        .eq("featured", true)
-        .limit(8);
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => getFeaturedProducts(),
   });
 
   const { data: categories } = useQuery({
     queryKey: ["categories"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("categories")
-        .select("name, slug")
-        .order("sort_order");
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => getCategories(),
   });
 
   return (

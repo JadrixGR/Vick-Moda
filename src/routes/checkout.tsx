@@ -13,7 +13,7 @@ import { soles } from "@/lib/format";
 import { createCheckout, processCulqiPayment } from "@/lib/checkout.functions";
 import { openCulqiCheckout } from "@/lib/culqi.browser";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { getShippingConfig } from "@/lib/storefront.functions";
 import {
   DEFAULT_SHIPPING,
   quoteShipping,
@@ -56,16 +56,10 @@ function Checkout() {
   const { data: shippingConfig } = useQuery({
     queryKey: ["shipping-config"],
     queryFn: async () => {
-      const [settingsRes, zonesRes] = await Promise.all([
-        supabase.from("store_settings").select("*").maybeSingle(),
-        supabase
-          .from("delivery_zones")
-          .select("name, price_cents, center_lat, center_lng, radius_km, active")
-          .eq("active", true),
-      ]);
+      const config = await getShippingConfig();
       return {
-        settings: { ...DEFAULT_SHIPPING, ...(settingsRes.data ?? {}) } as ShippingSettings,
-        zones: (zonesRes.data ?? []) as DeliveryZone[],
+        settings: { ...DEFAULT_SHIPPING, ...(config.settings ?? {}) } as ShippingSettings,
+        zones: config.zones as DeliveryZone[],
       };
     },
   });

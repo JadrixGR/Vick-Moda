@@ -1,69 +1,46 @@
-# Desplegar Vick Moda en Render
+# Publicar Vick Moda en Render
 
-El proyecto es una app **TanStack Start (SSR)**. Para Render se construye con el
-preset **node-server** de Nitro y se arranca con Node. No cambia nada de la
-tienda: mismas rutas, mismo diseño, mapa gratuito y checkout con tarjeta/Yape.
+El archivo `render.yaml` define los dos recursos necesarios dentro de Render:
 
-## 1. Crear el servicio
+- `vick-moda`: aplicacion web.
+- `vick-moda-db`: PostgreSQL para productos, inventario, usuarios, pedidos y ganancias.
 
-Opción A (recomendada): sube el repo a GitHub/GitLab y en Render usa
-**New → Blueprint**; detecta el archivo `render.yaml` incluido.
+## Primera publicacion con Blueprint
 
-Opción B (manual): **New → Web Service**
+1. Sube estos cambios a GitHub.
+2. En Render abre **New > Blueprint** y conecta el repositorio.
+3. Render detectara `render.yaml` y mostrara la web y la base PostgreSQL.
+4. Introduce las variables privadas solicitadas:
 
-- Runtime: **Node**
-- Build Command: `bun install --frozen-lockfile && bun run build:node`
-- Start Command: `npm run start`
-- Health Check Path: `/`
+| Variable                | Valor                                                |
+| ----------------------- | ---------------------------------------------------- |
+| `ADMIN_EMAIL`           | Correo con el que tu novia entrara al panel.         |
+| `ADMIN_PASSWORD`        | Contrasena privada de al menos 10 caracteres.        |
+| `VITE_CULQI_PUBLIC_KEY` | Clave publica de Culqi (`pk_test_...` para pruebas). |
+| `CULQI_SECRET_KEY`      | Clave privada de Culqi (`sk_test_...` para pruebas). |
 
-## 2. Variables de entorno
+`DATABASE_URL` se enlaza automaticamente entre los dos recursos de Render. Nunca la copies al codigo ni a GitHub.
 
-En Render → Environment, agrega estas variables (las `VITE_*` se incrustan en el
-build, así que deben existir **antes** de construir):
+La primera peticion crea las tablas y carga el catalogo, las categorias y las zonas de entrega iniciales. No debes ejecutar SQL manualmente.
 
-| Variable                                                    | Para qué                                                                                                     |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `NITRO_PRESET`                                              | `node-server`                                                                                                |
-| `NODE_VERSION`                                              | `22`                                                                                                         |
-| `BUN_VERSION`                                               | `1.3.14`                                                                                                     |
-| `VITE_SUPABASE_URL`, `SUPABASE_URL`                         | Backend                                                                                                      |
-| `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PUBLISHABLE_KEY` | Backend (clave pública)                                                                                      |
-| `VITE_SUPABASE_PROJECT_ID`                                  | Backend                                                                                                      |
-| `SUPABASE_SERVICE_ROLE_KEY`                                 | Clave `service_role` de Legacy API Keys; también se admite `SUPABASE_SECRET_KEY` con una clave `sb_secret_…` |
-| `VITE_CULQI_PUBLIC_KEY`                                     | Llave pública Culqi (`pk_test_…` / `pk_live_…`)                                                              |
-| `CULQI_SECRET_KEY`                                          | Llave privada Culqi (`sk_test_…` / `sk_live_…`)                                                              |
+## Si la web ya existe en Render
 
-No se utiliza `LOVABLE_API_KEY` ni ningún gateway de Lovable. Las credenciales de
-Culqi deben pertenecer al comercio de la propietaria de la tienda. El checkout
-habilita exclusivamente tarjeta y Yape.
-El mapa usa OpenStreetMap y no requiere claves ni una cuenta de facturación. El
-cliente marca el punto exacto y escribe la dirección en el campo del checkout.
+Lo mas seguro es crear un Blueprint nuevo desde el repositorio para que Render administre tambien PostgreSQL. Si conservas el servicio actual, crea `vick-moda-db` en **New > Postgres** y agrega su **Internal Database URL** como variable privada `DATABASE_URL` del servicio web. Agrega tambien las cuatro variables privadas de la tabla anterior y realiza **Manual Deploy > Deploy latest commit**.
 
-## 3. Configurar Culqi
+Cuando el despliegue termine, comprueba:
 
-Afilia el comercio en Culqi y copia las llaves desde CulqiPanel → Desarrollo →
-API Keys. Usa primero `pk_test_…` y `sk_test_…`; para cobrar realmente reemplázalas
-por las llaves `pk_live_…` y `sk_live_…` de la misma cuenta.
+- `/`: catalogo e imagenes.
+- `/auth`: registro e inicio de sesion de clientes.
+- `/checkout`: mapa gratuito, tarjeta y Yape.
+- `/admin`: acceso administrativo, stock, costos, pedidos y ganancias.
 
-## 4. Cuenta administradora
+## Acceso administrativo
 
-La propietaria crea su cuenta desde `/admin`. Después asígnale el rol una sola vez
-en Supabase → SQL Editor, reemplazando el correo:
+Abre `https://TU-SITIO.onrender.com/admin` e inicia sesion con `ADMIN_EMAIL` y `ADMIN_PASSWORD`. La cuenta se crea automaticamente. Si cambias la contrasena en Render, la nueva se aplica en el siguiente inicio de sesion.
 
-```sql
-insert into public.user_roles (user_id, role)
-select id, 'admin'::public.app_role
-from auth.users
-where email = 'CORREO_DE_LA_PROPIETARIA'
-on conflict (user_id, role) do nothing;
-```
+## Datos y seguridad
 
-## 5. Notas
-
-- Render inyecta `PORT`; el servidor Node de Nitro lo respeta automáticamente.
-- La salida del build queda en `.output/` (ya está en `.gitignore`).
-- `server.js` es una entrada de compatibilidad: permite arrancar tanto con
-  `npm run start` como con `node server.js` y carga el servidor generado en
-  `.output/server/index.mjs`.
-- Ejecutar en local igual que en Render:
-  `bun install --frozen-lockfile && bun run build:node && bun run start`.
+- El plan PostgreSQL indicado es `basic-256mb`, pensado para conservar datos reales. Activa copias de seguridad segun el plan elegido.
+- No publiques `DATABASE_URL`, `ADMIN_PASSWORD` ni `CULQI_SECRET_KEY`.
+- Despues de verificar el nuevo despliegue puedes borrar del servicio web las antiguas variables cuyo nombre empiece por `SUPABASE_` o `VITE_SUPABASE_`.
+- Para cobrar dinero real, cambia ambas claves de Culqi de prueba por las de produccion en Render.

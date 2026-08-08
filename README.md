@@ -1,29 +1,31 @@
-# Welcome to your Lovable project
+# Vick Moda
 
-This project was built with [Lovable](https://lovable.dev).
+Tienda virtual de ropa para Tarapoto, Peru. Incluye catalogo, carrito, entrega con mapa de OpenStreetMap, cobros con tarjeta o Yape mediante Culqi y un panel privado para inventario, pedidos, costos y ganancias.
 
-## Build with Lovable
+## Arquitectura
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+- Aplicacion: React + TanStack Start + TypeScript + Tailwind CSS.
+- Servidor: funciones privadas de TanStack Start desplegadas en Render.
+- Datos, usuarios y sesiones: PostgreSQL administrado por Render.
+- Pagos: Culqi, limitado a tarjetas y Yape.
+- Mapas: OpenStreetMap, sin clave ni facturacion de Google Maps.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+No se requiere Supabase ni un servicio de desarrollo visual para ejecutar la aplicacion.
 
-## Development
+## Desarrollo local
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+1. Instala Node.js 22, Bun 1.3.14 y PostgreSQL.
+2. Copia `.env.example` como `.env` y ajusta sus valores.
+3. Crea la base `vick_moda`.
+4. Ejecuta:
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+bun install
+bun run dev
 ```
 
-## Built with
+La primera peticion crea las tablas y el catalogo inicial automaticamente.
 
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
+## Produccion
+
+Consulta [DEPLOY-RENDER.md](./DEPLOY-RENDER.md). El panel administrativo queda disponible en `/admin`.

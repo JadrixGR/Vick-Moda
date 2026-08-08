@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ShieldCheck, Truck } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { getProductBySlug } from "@/lib/storefront.functions";
 import { Footer, Header } from "@/components/store/Layout";
 import { Button } from "@/components/ui/button";
 import { discountPercent, soles } from "@/lib/format";
@@ -34,16 +34,7 @@ function ProductoDetalle() {
 
   const { data: product, isLoading } = useQuery({
     queryKey: ["product", slug],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("products")
-        .select("*")
-        .eq("slug", slug)
-        .eq("active", true)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => getProductBySlug({ data: { slug } }),
   });
 
   if (isLoading) {

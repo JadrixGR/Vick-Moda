@@ -32,12 +32,7 @@ export const DEFAULT_SHIPPING: ShippingSettings = {
   delivery_area: "Tarapoto, San Martín",
 };
 
-export function haversineKm(
-  aLat: number,
-  aLng: number,
-  bLat: number,
-  bLng: number,
-): number {
+export function haversineKm(aLat: number, aLng: number, bLat: number, bLng: number): number {
   const toRad = (v: number) => (v * Math.PI) / 180;
   const R = 6371;
   const dLat = toRad(bLat - aLat);
@@ -67,7 +62,9 @@ export function quoteShipping(input: {
   const s = input.settings;
   const hasPoint = input.lat != null && input.lng != null;
   const km = hasPoint
-    ? Math.round(haversineKm(s.store_lat, s.store_lng, input.lat as number, input.lng as number) * 10) / 10
+    ? Math.round(
+        haversineKm(s.store_lat, s.store_lng, input.lat as number, input.lng as number) * 10,
+      ) / 10
     : null;
 
   let cents = s.shipping_cents;

@@ -11,7 +11,6 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,7 +18,22 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { soles } from "@/lib/format";
 import { resolveProductImage } from "@/lib/product-image";
-import type { Session } from "@supabase/supabase-js";
+import { useAuth } from "@/hooks/useAuth";
+import { signIn, signOut } from "@/lib/auth.functions";
+import {
+  addDeliveryZone,
+  createProduct,
+  deleteDeliveryZone,
+  getAdminDelivery,
+  getAdminOrders,
+  getAdminOverview,
+  getAdminProducts,
+  toggleProduct,
+  updateDeliverySettings,
+  updateDeliveryZone,
+  updateOrderStatus,
+  updateProductInventory,
+} from "@/lib/admin.functions";
 
 type EditableRecord = Record<string, string | number>;
 type EditableZone = Record<string, string | number | boolean> & {
@@ -42,27 +56,7 @@ export const Route = createFileRoute("/admin")({
 });
 
 function Admin() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [checking, setChecking] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
-
-  useEffect(() => {
-    const load = async () => {
-      const { data } = await supabase.auth.getSession();
-      setSession(data.session);
-      if (data.session) {
-        const { data: roles } = await supabase
-          .from("user_roles")
-          .select("role")
-          .eq("user_id", data.session.user.id);
-        setIsAdmin((roles ?? []).some((r) => r.role === "admin"));
-      }
-      setChecking(false);
-    };
-    void load();
-    const { data: sub } = supabase.auth.onAuthStateChange(() => void load());
-    return () => sub.subscription.unsubscribe();
-  }, []);
+  const { user, loading: checking } = useAuth();
 
   if (checking) {
     return (
@@ -72,23 +66,23 @@ function Admin() {
     );
   }
 
-  if (!session) return <SignIn />;
+  if (!user) return <SignIn />;
 
-  if (!isAdmin) {
+  if (user.role !== "admin") {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 text-center">
         <h1 className="text-2xl">Cuenta sin permisos de administrador</h1>
         <p className="text-sm text-muted-foreground">
-          Tu cuenta ({session.user.email}) aún no tiene el rol de administrador.
+          Tu cuenta ({user.email}) no tiene permisos de administradora.
         </p>
-        <Button variant="outline" onClick={() => supabase.auth.signOut()}>
+        <Button variant="outline" onClick={() => signOut().then(() => window.location.reload())}>
           Cerrar sesión
         </Button>
       </div>
     );
   }
 
-  return <Dashboard email={session.user.email ?? ""} />;
+  return <Dashboard email={user.email} />;
 }
 
 function SignIn() {
@@ -96,27 +90,20 @@ function SignIn() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const submit = async (e: React.FormEvent, mode: "in" | "up") => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const fn =
-      mode === "in"
-        ? supabase.auth.signInWithPassword({ email, password })
-        : supabase.auth.signUp({
-            email,
-            password,
-            options: { emailRedirectTo: `${window.location.origin}/admin` },
-          });
-    const { error } = await fn;
+    const result = await signIn({ data: { email, password } });
     setLoading(false);
-    if (error) toast.error(error.message);
-    else if (mode === "up") toast.success("Cuenta creada. Pide que te asignen el rol admin.");
+    if ("error" in result) toast.error(result.error);
+    else if (result.user.role !== "admin") toast.error("Esta cuenta no es administradora.");
+    else window.location.reload();
   };
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-secondary px-4">
       <form
-        onSubmit={(e) => submit(e, "in")}
+        onSubmit={submit}
         className="w-full max-w-sm space-y-4 border border-border bg-card p-6"
       >
         <h1 className="text-2xl">
@@ -138,7 +125,7 @@ function SignIn() {
             id="password"
             type="password"
             required
-            minLength={6}
+            minLength={10}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
@@ -146,15 +133,9 @@ function SignIn() {
         <Button type="submit" className="w-full" disabled={loading}>
           Ingresar
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full"
-          disabled={loading}
-          onClick={(e) => submit(e, "up")}
-        >
-          Crear cuenta
-        </Button>
+        <p className="text-xs text-muted-foreground">
+          Usa el correo y contraseña ADMIN configurados en Render.
+        </p>
       </form>
     </div>
   );
@@ -169,7 +150,11 @@ function Dashboard({ email }: { email: string }) {
         </span>
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
           {email}
-          <Button size="sm" variant="outline" onClick={() => supabase.auth.signOut()}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => signOut().then(() => window.location.reload())}
+          >
             <LogOut className="mr-1 h-4 w-4" /> Salir
           </Button>
         </div>
@@ -205,21 +190,7 @@ function Dashboard({ email }: { email: string }) {
 function BusinessSummary() {
   const { data, isLoading } = useQuery({
     queryKey: ["admin-business-summary"],
-    queryFn: async () => {
-      const [ordersResult, productsResult] = await Promise.all([
-        supabase
-          .from("orders")
-          .select(
-            "id, created_at, subtotal_cents, order_items(quantity, unit_price_cents, unit_cost_cents)",
-          )
-          .eq("payment_status", "pagado")
-          .order("created_at"),
-        supabase.from("products").select("stock, price_cents, cost_cents, active"),
-      ]);
-      if (ordersResult.error) throw ordersResult.error;
-      if (productsResult.error) throw productsResult.error;
-      return { orders: ordersResult.data ?? [], products: productsResult.data ?? [] };
-    },
+    queryFn: () => getAdminOverview(),
   });
 
   if (isLoading) return <p className="py-6 text-muted-foreground">Calculando resultados…</p>;
@@ -345,22 +316,21 @@ function Orders() {
   const queryClient = useQueryClient();
   const { data: orders, isLoading } = useQuery({
     queryKey: ["admin-orders"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("orders")
-        .select("*, order_items(*)")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => getAdminOrders(),
   });
 
   const setStatus = async (id: string, status: string) => {
-    const { error } = await supabase.from("orders").update({ status }).eq("id", id);
-    if (error) toast.error(error.message);
-    else {
+    try {
+      await updateOrderStatus({
+        data: {
+          id,
+          status: status as "pendiente" | "confirmado" | "en camino" | "entregado" | "cancelado",
+        },
+      });
       toast.success("Pedido actualizado");
       void queryClient.invalidateQueries({ queryKey: ["admin-orders"] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo actualizar");
     }
   };
 
@@ -458,41 +428,21 @@ function Products() {
 
   const { data: products } = useQuery({
     queryKey: ["admin-products"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("products")
-        .select("id, name, price_cents, cost_cents, stock, active, images")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data;
-    },
+    queryFn: async () => (await getAdminProducts()).products,
   });
 
   const { data: categories } = useQuery({
     queryKey: ["categories"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("categories")
-        .select("id, name, slug")
-        .order("sort_order");
-      if (error) throw error;
-      return data;
-    },
+    queryFn: async () => (await getAdminProducts()).categories,
   });
 
   const uploadImage = async (file: File) => {
-    const path = `${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9.]/g, "")}`;
-    const { error } = await supabase.storage.from("product-images").upload(path, file);
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    const { data } = await supabase.storage
-      .from("product-images")
-      .createSignedUrl(path, 60 * 60 * 24 * 365 * 5);
-    if (data?.signedUrl) {
-      setForm((f) => ({ ...f, imageUrl: data.signedUrl }));
+    try {
+      const imageUrl = await compressProductImage(file);
+      setForm((f) => ({ ...f, imageUrl }));
       toast.success("Imagen subida");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo leer la imagen");
     }
   };
 
@@ -500,30 +450,21 @@ function Products() {
     e.preventDefault();
     setSaving(true);
     const category = categories?.find((c) => c.slug === form.categorySlug);
-    const slug =
-      form.name
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "") + `-${Date.now().toString().slice(-4)}`;
-
-    const { error } = await supabase.from("products").insert({
-      name: form.name,
-      slug,
-      description: form.description,
-      category_id: category?.id ?? null,
-      cost_cents: Math.round(Number(form.cost) * 100),
-      price_cents: Math.round(Number(form.price) * 100),
-      compare_at_cents: form.compareAt ? Math.round(Number(form.compareAt) * 100) : null,
-      stock: Number(form.stock),
-      sizes: form.sizes ? form.sizes.split(",").map((s) => s.trim()) : [],
-      colors: form.colors ? form.colors.split(",").map((s) => s.trim()) : [],
-      images: form.imageUrl ? [form.imageUrl] : [],
-    });
-    setSaving(false);
-    if (error) toast.error(error.message);
-    else {
+    try {
+      await createProduct({
+        data: {
+          name: form.name,
+          description: form.description,
+          categoryId: category?.id ?? null,
+          costCents: Math.round(Number(form.cost) * 100),
+          priceCents: Math.round(Number(form.price) * 100),
+          compareAtCents: form.compareAt ? Math.round(Number(form.compareAt) * 100) : null,
+          stock: Number(form.stock),
+          sizes: form.sizes ? form.sizes.split(",").map((s) => s.trim()) : [],
+          colors: form.colors ? form.colors.split(",").map((s) => s.trim()) : [],
+          image: form.imageUrl,
+        },
+      });
       toast.success("Producto creado");
       setForm({
         ...form,
@@ -535,11 +476,15 @@ function Products() {
         imageUrl: "",
       });
       void queryClient.invalidateQueries({ queryKey: ["admin-products"] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo guardar el producto");
+    } finally {
+      setSaving(false);
     }
   };
 
   const toggleActive = async (id: string, active: boolean) => {
-    await supabase.from("products").update({ active: !active }).eq("id", id);
+    await toggleProduct({ data: { id, active: !active } });
     void queryClient.invalidateQueries({ queryKey: ["admin-products"] });
   };
 
@@ -673,6 +618,31 @@ function Products() {
   );
 }
 
+async function compressProductImage(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) throw new Error("Selecciona un archivo de imagen.");
+  if (file.size > 15_000_000) throw new Error("La imagen no puede superar 15 MB.");
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(
+      (value) => (value ? resolve(value) : reject(new Error("Imagen inválida"))),
+      "image/webp",
+      0.82,
+    ),
+  );
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("No se pudo leer la imagen"));
+    reader.readAsDataURL(blob);
+  });
+}
+
 function ProductInventoryRow({
   product,
   onToggle,
@@ -698,20 +668,22 @@ function ProductInventoryRow({
 
   const save = async () => {
     setSaving(true);
-    const { error } = await supabase
-      .from("products")
-      .update({
-        price_cents: Math.round(Number(draft.price) * 100),
-        cost_cents: Math.round(Number(draft.cost) * 100),
-        stock: Math.max(0, Math.floor(Number(draft.stock))),
-      })
-      .eq("id", product.id);
-    setSaving(false);
-    if (error) toast.error(error.message);
-    else {
+    try {
+      await updateProductInventory({
+        data: {
+          id: product.id,
+          priceCents: Math.round(Number(draft.price) * 100),
+          costCents: Math.round(Number(draft.cost) * 100),
+          stock: Math.max(0, Math.floor(Number(draft.stock))),
+        },
+      });
       toast.success("Inventario actualizado");
       void queryClient.invalidateQueries({ queryKey: ["admin-products"] });
       void queryClient.invalidateQueries({ queryKey: ["admin-business-summary"] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo actualizar");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -784,13 +756,7 @@ function DeliverySettings() {
 
   const { data } = useQuery({
     queryKey: ["admin-settings"],
-    queryFn: async () => {
-      const [s, z] = await Promise.all([
-        supabase.from("store_settings").select("*").maybeSingle(),
-        supabase.from("delivery_zones").select("*").order("price_cents"),
-      ]);
-      return { settings: s.data, zones: z.data ?? [] };
-    },
+    queryFn: () => getAdminDelivery(),
   });
 
   useEffect(() => {
@@ -805,64 +771,70 @@ function DeliverySettings() {
     e.preventDefault();
     if (!s) return;
     setSaving(true);
-    const { error } = await supabase
-      .from("store_settings")
-      .update({
-        shipping_mode: String(s["shipping_mode"]),
-        shipping_cents: Math.round(Number(s["shipping_cents"])),
-        free_shipping_threshold_cents: Math.round(Number(s["free_shipping_threshold_cents"])),
-        delivery_area: String(s["delivery_area"]),
-        store_lat: Number(s["store_lat"]),
-        store_lng: Number(s["store_lng"]),
-        per_km_cents: Math.round(Number(s["per_km_cents"])),
-        min_shipping_cents: Math.round(Number(s["min_shipping_cents"])),
-        max_km: Number(s["max_km"]),
-      })
-      .eq("id", true);
-    setSaving(false);
-    if (error) toast.error(error.message);
-    else {
+    try {
+      await updateDeliverySettings({
+        data: {
+          shipping_mode: String(s["shipping_mode"]) as "fijo" | "zona" | "km",
+          shipping_cents: Math.round(Number(s["shipping_cents"])),
+          free_shipping_threshold_cents: Math.round(Number(s["free_shipping_threshold_cents"])),
+          delivery_area: String(s["delivery_area"]),
+          store_lat: Number(s["store_lat"]),
+          store_lng: Number(s["store_lng"]),
+          per_km_cents: Math.round(Number(s["per_km_cents"])),
+          min_shipping_cents: Math.round(Number(s["min_shipping_cents"])),
+          max_km: Number(s["max_km"]),
+        },
+      });
       toast.success("Configuración guardada");
       void queryClient.invalidateQueries({ queryKey: ["admin-settings"] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo guardar");
+    } finally {
+      setSaving(false);
     }
   };
 
   const saveZone = async (zone: EditableZone) => {
-    const { error } = await supabase
-      .from("delivery_zones")
-      .update({
-        name: zone.name,
-        price_cents: Math.round(Number(zone["price_cents"])),
-        center_lat: Number(zone["center_lat"]),
-        center_lng: Number(zone["center_lng"]),
-        radius_km: Number(zone["radius_km"]),
-        active: zone.active,
-      })
-      .eq("id", zone["id"]);
-    if (error) toast.error(error.message);
-    else {
+    try {
+      await updateDeliveryZone({
+        data: {
+          id: zone.id,
+          name: zone.name,
+          price_cents: Math.round(Number(zone["price_cents"])),
+          center_lat: Number(zone["center_lat"]),
+          center_lng: Number(zone["center_lng"]),
+          radius_km: Number(zone["radius_km"]),
+          active: zone.active,
+        },
+      });
       toast.success("Zona actualizada");
       void queryClient.invalidateQueries({ queryKey: ["admin-settings"] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo actualizar");
     }
   };
 
   const addZone = async () => {
-    const { error } = await supabase.from("delivery_zones").insert({
-      name: "Nueva zona",
-      price_cents: 700,
-      center_lat: Number(s?.["store_lat"] ?? -6.4869),
-      center_lng: Number(s?.["store_lng"] ?? -76.3653),
-      radius_km: 3,
-      active: true,
-    });
-    if (error) toast.error(error.message);
-    else void queryClient.invalidateQueries({ queryKey: ["admin-settings"] });
+    try {
+      await addDeliveryZone({
+        data: {
+          center_lat: Number(s?.["store_lat"] ?? -6.4869),
+          center_lng: Number(s?.["store_lng"] ?? -76.3653),
+        },
+      });
+      void queryClient.invalidateQueries({ queryKey: ["admin-settings"] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo agregar");
+    }
   };
 
   const removeZone = async (id: string) => {
-    const { error } = await supabase.from("delivery_zones").delete().eq("id", id);
-    if (error) toast.error(error.message);
-    else void queryClient.invalidateQueries({ queryKey: ["admin-settings"] });
+    try {
+      await deleteDeliveryZone({ data: { id } });
+      void queryClient.invalidateQueries({ queryKey: ["admin-settings"] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo eliminar");
+    }
   };
 
   if (!s) return <p className="py-6 text-muted-foreground">Cargando configuración…</p>;

@@ -1,7 +1,9 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ShoppingBag, Truck, Search, User, LogOut, Package } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { getCategories } from "@/lib/storefront.functions";
+import { signOut as signOutAccount } from "@/lib/auth.functions";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCart } from "@/lib/cart";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -19,20 +21,15 @@ export function Header() {
   const { count } = useCart();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { data: categories } = useQuery({
     queryKey: ["categories"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("categories")
-        .select("name, slug")
-        .order("sort_order");
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => getCategories(),
   });
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    await signOutAccount();
+    await queryClient.invalidateQueries({ queryKey: ["current-user"] });
     void navigate({ to: "/", replace: true });
   };
 

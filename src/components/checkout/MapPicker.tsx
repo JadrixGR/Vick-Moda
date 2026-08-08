@@ -1,65 +1,14 @@
 import { useEffect, useRef, useState } from "react";
+import type { Map as LeafletMap, Marker as LeafletMarker } from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { Loader2, LocateFixed, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-type LatLng = { lat: number; lng: number };
-type LeafletMap = {
-  setView: (position: [number, number], zoom: number) => LeafletMap;
-  on: (event: "click", listener: (event: { latlng: LatLng }) => void) => LeafletMap;
-  remove: () => void;
-};
-type LeafletMarker = {
-  addTo: (map: LeafletMap) => LeafletMarker;
-  setLatLng: (position: [number, number]) => LeafletMarker;
-  on: (event: "dragend", listener: () => void) => LeafletMarker;
-  getLatLng: () => LatLng;
-};
-type LeafletApi = {
-  map: (container: HTMLElement, options: { zoomControl: boolean }) => LeafletMap;
-  tileLayer: (
-    url: string,
-    options: { attribution: string; maxZoom: number },
-  ) => {
-    addTo: (map: LeafletMap) => void;
-  };
-  marker: (position: [number, number], options: { draggable: boolean }) => LeafletMarker;
-};
-
-declare global {
-  interface Window {
-    L?: LeafletApi;
-  }
-}
-
 const LIMA: [number, number] = [-12.0464, -77.0428];
-const LEAFLET_VERSION = "1.9.4";
-let leafletLoader: Promise<LeafletApi> | null = null;
+let leafletLoader: Promise<typeof import("leaflet")> | null = null;
 
-function loadLeaflet(): Promise<LeafletApi> {
-  if (window.L) return Promise.resolve(window.L);
-  if (leafletLoader) return leafletLoader;
-
-  leafletLoader = new Promise((resolve, reject) => {
-    if (!document.querySelector("link[data-vick-leaflet]")) {
-      const stylesheet = document.createElement("link");
-      stylesheet.rel = "stylesheet";
-      stylesheet.href = `https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.css`;
-      stylesheet.dataset["vickLeaflet"] = "true";
-      document.head.appendChild(stylesheet);
-    }
-    const existing = document.querySelector<HTMLScriptElement>("script[data-vick-leaflet]");
-    const script = existing ?? document.createElement("script");
-    script.onload = () =>
-      window.L ? resolve(window.L) : reject(new Error("OpenStreetMap no terminó de cargar."));
-    script.onerror = () => reject(new Error("No se pudo descargar el mapa gratuito."));
-    if (!existing) {
-      script.src = `https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.js`;
-      script.integrity = "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=";
-      script.crossOrigin = "";
-      script.dataset["vickLeaflet"] = "true";
-      document.head.appendChild(script);
-    }
-  });
+function loadLeaflet(): Promise<typeof import("leaflet")> {
+  leafletLoader ??= import("leaflet");
   return leafletLoader;
 }
 
