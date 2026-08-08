@@ -1,6 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { createStripeClient, getStripeErrorMessage } from "@/lib/stripe.server";
+import {
+  createPaymentPreference,
+  getPayment,
+  getPaymentErrorMessage,
+} from "@/lib/mercadopago.server";
 import { resolveProductImage } from "@/lib/product-image";
 import {
   DEFAULT_SHIPPING,
@@ -8,7 +12,6 @@ import {
   type DeliveryZone,
   type ShippingSettings,
 } from "@/lib/shipping";
-
 
 const CartInput = z.object({
   customer: z.object({
@@ -34,7 +37,7 @@ const CartInput = z.object({
     .max(30),
 });
 
-type CheckoutResult = { clientSecret: string; orderId: string } | { error: string };
+type CheckoutResult = { checkoutUrl: string; orderId: string } | { error: string };
 
 export const createCheckout = createServerFn({ method: "POST" })
   .validator((data: unknown) => CartInput.parse(data))
@@ -51,18 +54,20 @@ export const createCheckout = createServerFn({ method: "POST" })
         userId = authData.user?.id ?? null;
       }
 
-
-      const ids = [...new Set(data.items.map((i) => i.productId))];
+      const ids = [...new Set(data.items.map((item) => item.productId))];
       const { data: products, error: prodError } = await supabaseAdmin
         .from("products")
-        .select("id, name, price_cents, images, active, stock")
+        .select("id, name, price_cents, cost_cents, images, active, stock")
         .in("id", ids);
       if (prodError) throw new Error(prodError.message);
 
-      const byId = new Map((products ?? []).map((p) => [p.id, p]));
+      const byId = new Map((products ?? []).map((product) => [product.id, product]));
       const lines = data.items.map((item) => {
         const product = byId.get(item.productId);
         if (!product || !product.active) throw new Error("Un producto ya no está disponible");
+        if (product.stock < item.quantity) {
+          throw new Error(`Solo quedan ${product.stock} unidades de ${product.name}`);
+        }
         return {
           product_id: product.id,
           name: product.name,
@@ -70,18 +75,23 @@ export const createCheckout = createServerFn({ method: "POST" })
           color: item.color,
           image: resolveProductImage(product.images?.[0]),
           unit_price_cents: product.price_cents,
+          unit_cost_cents: product.cost_cents,
           quantity: item.quantity,
         };
       });
 
-      const subtotal = lines.reduce((acc, l) => acc + l.unit_price_cents * l.quantity, 0);
-
-      const { data: settings } = await supabaseAdmin.from("store_settings").select("*").maybeSingle();
+      const subtotal = lines.reduce(
+        (total, line) => total + line.unit_price_cents * line.quantity,
+        0,
+      );
+      const { data: settings } = await supabaseAdmin
+        .from("store_settings")
+        .select("*")
+        .maybeSingle();
       const { data: zones } = await supabaseAdmin
         .from("delivery_zones")
         .select("name, price_cents, center_lat, center_lng, radius_km, active")
         .eq("active", true);
-
       const quote = quoteShipping({
         settings: { ...DEFAULT_SHIPPING, ...(settings ?? {}) } as ShippingSettings,
         zones: (zones ?? []) as DeliveryZone[],
@@ -90,10 +100,7 @@ export const createCheckout = createServerFn({ method: "POST" })
         subtotalCents: subtotal,
       });
       if (quote.outOfRange) {
-        return {
-          error:
-            "Tu ubicación está fuera de nuestra zona de reparto en Tarapoto. Escríbenos por WhatsApp para coordinar la entrega.",
-        };
+        return { error: "Tu ubicación está fuera de nuestra zona de reparto." };
       }
       const shipping = quote.cents;
       const total = subtotal + shipping;
@@ -113,61 +120,41 @@ export const createCheckout = createServerFn({ method: "POST" })
           subtotal_cents: subtotal,
           shipping_cents: shipping,
           total_cents: total,
+          payment_provider: "mercadopago",
         })
         .select("id, order_number")
         .single();
-      if (orderError || !order) throw new Error(orderError?.message ?? "No se pudo crear el pedido");
+      if (orderError || !order)
+        throw new Error(orderError?.message ?? "No se pudo crear el pedido");
 
       const { error: itemsError } = await supabaseAdmin
         .from("order_items")
-        .insert(lines.map((l) => ({ ...l, order_id: order.id })));
+        .insert(lines.map((line) => ({ ...line, order_id: order.id })));
       if (itemsError) throw new Error(itemsError.message);
 
-      const stripe = createStripeClient();
-      const session = await stripe.checkout.sessions.create({
-        mode: "payment",
-        ui_mode: "embedded_page",
-        return_url: `${new URL(request.url).origin}/pedido?session_id={CHECKOUT_SESSION_ID}`,
-        customer_email: data.customer.email,
-        line_items: [
-          ...lines.map((l) => ({
-            price_data: {
-              currency: "pen",
-              product_data: {
-                name: `${l.name}${l.size ? ` · Talla ${l.size}` : ""}`,
-              },
-              unit_amount: l.unit_price_cents,
-            },
-            quantity: l.quantity,
+      const preference = await createPaymentPreference({
+        orderId: order.id,
+        orderNumber: Number(order.order_number),
+        customerEmail: data.customer.email,
+        origin: new URL(request.url).origin,
+        items: [
+          ...lines.map((line) => ({
+            title: `${line.name}${line.size ? ` · Talla ${line.size}` : ""}`,
+            quantity: line.quantity,
+            unitPriceCents: line.unit_price_cents,
           })),
           ...(shipping > 0
-            ? [
-                {
-                  price_data: {
-                    currency: "pen",
-                    product_data: { name: "Delivery a domicilio" },
-                    unit_amount: shipping,
-                  },
-                  quantity: 1,
-                },
-              ]
+            ? [{ title: "Delivery a domicilio", quantity: 1, unitPriceCents: shipping }]
             : []),
         ],
-        payment_intent_data: {
-          description: `Pedido #${order.order_number} · Vick Moda`,
-        },
-        metadata: { order_id: order.id, order_number: String(order.order_number) },
       });
-
       await supabaseAdmin
         .from("orders")
-        .update({ stripe_session_id: session.id })
+        .update({ provider_preference_id: preference.id })
         .eq("id", order.id);
-
-      if (!session.client_secret) throw new Error("Stripe no devolvió el secreto de Checkout");
-      return { clientSecret: session.client_secret, orderId: order.id };
+      return { checkoutUrl: preference.checkoutUrl, orderId: order.id };
     } catch (error) {
-      return { error: getStripeErrorMessage(error) };
+      return { error: getPaymentErrorMessage(error) };
     }
   });
 
@@ -183,31 +170,41 @@ type OrderSummary =
   | { error: string };
 
 export const confirmOrder = createServerFn({ method: "POST" })
-  .validator((data: unknown) => z.object({ sessionId: z.string().min(10).max(200) }).parse(data))
+  .validator((data: unknown) =>
+    z
+      .object({
+        orderId: z.string().uuid(),
+        paymentId: z.string().max(80).optional(),
+      })
+      .parse(data),
+  )
   .handler(async ({ data }): Promise<OrderSummary> => {
     try {
-      const stripe = createStripeClient();
-      const session = await stripe.checkout.sessions.retrieve(data.sessionId);
-      const orderId = session.metadata?.["order_id"];
-      if (!orderId) throw new Error("Pedido no encontrado");
-
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const paid = session.payment_status !== "unpaid";
-      if (paid) {
-        await supabaseAdmin
-          .from("orders")
-          .update({ payment_status: "pagado", status: "confirmado" })
-          .eq("id", orderId)
-          .eq("payment_status", "pendiente");
+      if (data.paymentId && /^\d+$/.test(data.paymentId)) {
+        const payment = await getPayment(data.paymentId);
+        if (payment.external_reference !== data.orderId)
+          throw new Error("El pago no corresponde al pedido");
+        if (payment.status === "approved") {
+          const { error } = await supabaseAdmin.rpc("confirm_paid_order", {
+            _order_id: data.orderId,
+            _payment_id: String(payment.id),
+          });
+          if (error) throw new Error(error.message);
+        } else if (["rejected", "cancelled"].includes(payment.status)) {
+          await supabaseAdmin
+            .from("orders")
+            .update({ payment_status: "fallido", provider_payment_id: String(payment.id) })
+            .eq("id", data.orderId);
+        }
       }
 
       const { data: order } = await supabaseAdmin
         .from("orders")
         .select("order_number, status, payment_status, total_cents, customer_name, address_line")
-        .eq("id", orderId)
+        .eq("id", data.orderId)
         .single();
       if (!order) throw new Error("Pedido no encontrado");
-
       return {
         orderNumber: Number(order.order_number),
         status: order.status,
@@ -217,6 +214,6 @@ export const confirmOrder = createServerFn({ method: "POST" })
         addressLine: order.address_line,
       };
     } catch (error) {
-      return { error: getStripeErrorMessage(error) };
+      return { error: getPaymentErrorMessage(error) };
     }
   });

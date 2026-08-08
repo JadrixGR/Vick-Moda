@@ -16,7 +16,10 @@ type LeafletMarker = {
 };
 type LeafletApi = {
   map: (container: HTMLElement, options: { zoomControl: boolean }) => LeafletMap;
-  tileLayer: (url: string, options: { attribution: string; maxZoom: number }) => {
+  tileLayer: (
+    url: string,
+    options: { attribution: string; maxZoom: number },
+  ) => {
     addTo: (map: LeafletMap) => void;
   };
   marker: (position: [number, number], options: { draggable: boolean }) => LeafletMarker;
@@ -62,7 +65,10 @@ function loadLeaflet(): Promise<LeafletApi> {
 
 export type PickedLocation = { lat: number; lng: number; address: string; district: string };
 
-export function MapPicker({ value, onChange }: {
+export function MapPicker({
+  value,
+  onChange,
+}: {
   value: PickedLocation | null;
   onChange: (location: PickedLocation) => void;
 }) {
@@ -85,11 +91,16 @@ export function MapPicker({ value, onChange }: {
       .then((leaflet) => {
         if (cancelled || !containerRef.current) return;
         const initial: [number, number] = value ? [value.lat, value.lng] : LIMA;
-        const map = leaflet.map(containerRef.current, { zoomControl: true }).setView(initial, value ? 17 : 12);
-        leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          maxZoom: 19,
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        }).addTo(map);
+        const map = leaflet
+          .map(containerRef.current, { zoomControl: true })
+          .setView(initial, value ? 17 : 12);
+        leaflet
+          .tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 19,
+            attribution:
+              '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+          })
+          .addTo(map);
         const marker = leaflet.marker(initial, { draggable: true }).addTo(map);
         marker.on("dragend", () => {
           const point = marker.getLatLng();
@@ -124,15 +135,27 @@ export function MapPicker({ value, onChange }: {
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">Toca el mapa o arrastra el pin hasta la puerta de tu casa.</p>
-        <Button type="button" variant="outline" size="sm" onClick={useMyLocation} disabled={!ready}>
+    <div className="min-w-0 max-w-full space-y-3 overflow-hidden">
+      <div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-center">
+        <p className="text-sm text-muted-foreground">
+          Toca el mapa o arrastra el pin hasta la puerta de tu casa.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          onClick={useMyLocation}
+          disabled={!ready}
+        >
           <LocateFixed className="mr-1 h-4 w-4" /> Mi ubicación
         </Button>
       </div>
-      <div className="relative h-72 w-full overflow-hidden rounded-md border border-border bg-muted">
-        <div ref={containerRef} className="h-full w-full" />
+      <div className="relative h-64 w-full max-w-full overflow-hidden rounded-md border border-border bg-muted sm:h-72">
+        <div
+          ref={containerRef}
+          className="h-full w-full max-w-full [&_.leaflet-control-attribution]:max-w-[80%] [&_.leaflet-control-attribution]:whitespace-normal [&_.leaflet-control-attribution]:text-right [&_.leaflet-control-attribution]:text-[9px]"
+        />
         {!ready && !error ? (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-muted text-sm text-muted-foreground">
             <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Cargando mapa…
@@ -143,7 +166,12 @@ export function MapPicker({ value, onChange }: {
       <div className="flex items-start gap-2 rounded-md bg-secondary p-3 text-sm">
         <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
         {value ? (
-          <span>Ubicación marcada<span className="block text-xs text-muted-foreground">Coordenadas: {value.lat.toFixed(5)}, {value.lng.toFixed(5)}</span></span>
+          <span>
+            Ubicación marcada
+            <span className="block text-xs text-muted-foreground">
+              Coordenadas: {value.lat.toFixed(5)}, {value.lng.toFixed(5)}
+            </span>
+          </span>
         ) : (
           <span className="text-muted-foreground">Aún no has marcado tu ubicación.</span>
         )}

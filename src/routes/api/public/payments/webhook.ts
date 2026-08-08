@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
-import type Stripe from "stripe";
-import { verifyWebhook } from "@/lib/stripe.server";
+import { getPayment, verifyMercadoPagoWebhook } from "@/lib/mercadopago.server";
 import type { Database } from "@/integrations/supabase/types";
 
 let supabaseClient: ReturnType<typeof createClient<Database>> | null = null;
@@ -16,50 +15,45 @@ function getSupabase() {
   return supabaseClient;
 }
 
-async function markOrder(session: Stripe.Checkout.Session, paid: boolean) {
-  const orderId = session.metadata?.["order_id"];
-  if (!orderId) return;
-
-  const { error } = await getSupabase()
-    .from("orders")
-    .update(
-      paid
-        ? { payment_status: "pagado", status: "confirmado", updated_at: new Date().toISOString() }
-        : { payment_status: "fallido", updated_at: new Date().toISOString() },
-    )
-    .eq("id", orderId);
-
-  if (error) throw new Error(`No se pudo actualizar el pedido ${orderId}: ${error.message}`);
-}
-
 export const Route = createFileRoute("/api/public/payments/webhook")({
   server: {
     handlers: {
       POST: async ({ request }) => {
         try {
-          const event = await verifyWebhook(request);
+          const url = new URL(request.url);
+          const body = (await request.json().catch(() => ({}))) as {
+            type?: string;
+            data?: { id?: string | number };
+          };
+          const dataId = String(url.searchParams.get("data.id") ?? body.data?.id ?? "");
+          const type = url.searchParams.get("type") ?? body.type;
+          if (type !== "payment") return Response.json({ received: true });
+          if (!verifyMercadoPagoWebhook(request, dataId)) {
+            return new Response("Firma de Mercado Pago inválida", { status: 401 });
+          }
 
-          switch (event.type) {
-            case "checkout.session.completed": {
-              const session = event.data.object as Stripe.Checkout.Session;
-              if (session.payment_status !== "unpaid") await markOrder(session, true);
-              break;
-            }
-            case "checkout.session.async_payment_succeeded":
-              await markOrder(event.data.object as Stripe.Checkout.Session, true);
-              break;
-            case "checkout.session.async_payment_failed":
-            case "checkout.session.expired":
-              await markOrder(event.data.object as Stripe.Checkout.Session, false);
-              break;
-            default:
-              break;
+          const payment = await getPayment(dataId);
+          const orderId = payment.external_reference;
+          if (!orderId) throw new Error("El pago no incluye el pedido");
+
+          if (payment.status === "approved") {
+            const { error } = await getSupabase().rpc("confirm_paid_order", {
+              _order_id: orderId,
+              _payment_id: String(payment.id),
+            });
+            if (error) throw new Error(error.message);
+          } else if (["rejected", "cancelled"].includes(payment.status)) {
+            const { error } = await getSupabase()
+              .from("orders")
+              .update({ payment_status: "fallido", provider_payment_id: String(payment.id) })
+              .eq("id", orderId);
+            if (error) throw new Error(error.message);
           }
 
           return Response.json({ received: true });
         } catch (error) {
-          console.error("Webhook error:", error);
-          return new Response("Webhook signature verification failed", { status: 400 });
+          console.error("Mercado Pago webhook error:", error);
+          return new Response("No se pudo procesar la notificación", { status: 400 });
         }
       },
     },

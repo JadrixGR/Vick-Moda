@@ -48,14 +48,14 @@ function Privacy() {
         <section>
           <h2 className="text-xl text-foreground">Pagos</h2>
           <p>
-            Los datos de tarjeta se procesan directamente en Stripe. Vick Moda nunca ve ni almacena
+            Los datos de tarjeta se procesan directamente en Mercado Pago. Vick Moda nunca ve ni almacena
             el número de tu tarjeta.
           </p>
         </section>
         <section>
           <h2 className="text-xl text-foreground">Terceros</h2>
           <p>
-            Usamos OpenStreetMap para mostrar el mapa de entrega y Stripe para procesar pagos. No
+            Usamos OpenStreetMap para mostrar el mapa de entrega y Mercado Pago para procesar pagos. No
             vendemos ni cedemos tus datos a terceros con fines publicitarios.
           </p>
         </section>

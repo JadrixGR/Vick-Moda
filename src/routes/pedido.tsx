@@ -17,8 +17,12 @@ type Summary = {
 };
 
 export const Route = createFileRoute("/pedido")({
-  validateSearch: (search: Record<string, unknown>): { session_id?: string | undefined } => ({
-    session_id: typeof search["session_id"] === "string" ? search["session_id"] : undefined,
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { payment_id?: string | undefined; external_reference?: string | undefined } => ({
+    payment_id: typeof search["payment_id"] === "string" ? search["payment_id"] : undefined,
+    external_reference:
+      typeof search["external_reference"] === "string" ? search["external_reference"] : undefined,
   }),
   head: () => ({
     meta: [
@@ -32,18 +36,18 @@ export const Route = createFileRoute("/pedido")({
 });
 
 function Pedido() {
-  const { session_id: sessionId } = Route.useSearch();
+  const { payment_id: paymentId, external_reference: orderId } = Route.useSearch();
   const { clear } = useCart();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!sessionId) {
+    if (!orderId) {
       setError("No encontramos información del pedido.");
       return;
     }
     void (async () => {
-      const result = await confirmOrder({ data: { sessionId } });
+      const result = await confirmOrder({ data: { orderId, paymentId } });
       if ("error" in result) {
         setError(result.error);
         return;
@@ -52,7 +56,7 @@ function Pedido() {
       if (result.paymentStatus === "pagado") clear();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId]);
+  }, [orderId, paymentId]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -73,7 +77,11 @@ function Pedido() {
           <>
             <CheckCircle2 className="mx-auto h-14 w-14 text-primary" />
             <h1 className="mt-4 text-3xl">
-              {summary.paymentStatus === "pagado" ? "¡Pago confirmado!" : "Pedido registrado"}
+              {summary.paymentStatus === "pagado"
+                ? "¡Pago confirmado!"
+                : summary.paymentStatus === "fallido"
+                  ? "El pago no fue aprobado"
+                  : "Pago pendiente"}
             </h1>
             <p className="mt-2 text-muted-foreground">
               Pedido #{summary.orderNumber} · {summary.customerName}

@@ -186,7 +186,7 @@ function ProductoDetalle() {
               en el mapa
             </p>
             <p className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-primary" /> Pago con tarjeta protegido por Stripe
+              <ShieldCheck className="h-4 w-4 text-primary" /> Pago con tarjeta o Yape protegido por Mercado Pago
             </p>
           </div>
         </div>

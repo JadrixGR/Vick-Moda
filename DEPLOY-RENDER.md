@@ -2,7 +2,7 @@
 
 El proyecto es una app **TanStack Start (SSR)**. Para Render se construye con el
 preset **node-server** de Nitro y se arranca con Node. No cambia nada de la
-tienda: mismas rutas, mismo diseño, mismo checkout con mapa y Stripe.
+tienda: mismas rutas, mismo diseño, mapa gratuito y checkout con Mercado Pago.
 
 ## 1. Crear el servicio
 
@@ -30,29 +30,39 @@ build, así que deben existir **antes** de construir):
 | `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PUBLISHABLE_KEY` | Backend (clave pública) |
 | `VITE_SUPABASE_PROJECT_ID` | Backend |
 | `SUPABASE_SERVICE_ROLE_KEY` | Operaciones de admin en el servidor |
-| `VITE_STRIPE_PUBLISHABLE_KEY` | Clave pública directa de Stripe (`pk_test_…` / `pk_live_…`) |
-| `STRIPE_SECRET_KEY` | Clave secreta directa de Stripe (`sk_test_…` / `sk_live_…`) |
-| `STRIPE_WEBHOOK_SECRET` | Secreto del endpoint de webhook (`whsec_…`) |
+| `MERCADOPAGO_ACCESS_TOKEN` | Access Token de la cuenta peruana que recibirá las ventas |
+| `MERCADOPAGO_WEBHOOK_SECRET` | Firma secreta configurada en Webhooks de Mercado Pago |
 
-No se utiliza `LOVABLE_API_KEY` ni ningún gateway de Lovable. Las tres claves de
-Stripe deben pertenecer a la misma cuenta y al mismo modo (prueba o producción).
+No se utiliza `LOVABLE_API_KEY` ni ningún gateway de Lovable. Las credenciales de
+Mercado Pago deben pertenecer a la cuenta de la propietaria de la tienda.
 El mapa usa OpenStreetMap y no requiere claves ni una cuenta de facturación. El
 cliente marca el punto exacto y escribe la dirección en el campo del checkout.
 
-## 3. Webhook de Stripe
+## 3. Webhook de Mercado Pago
 
-Ya en producción, en el panel de Stripe apunta el webhook a:
+En Mercado Pago → Tus integraciones → Webhooks, selecciona el evento **Pagos** y usa:
 
 ```
 https://TU-APP.onrender.com/api/public/payments/webhook
 ```
 
-Suscribe el endpoint a `checkout.session.completed`,
-`checkout.session.async_payment_succeeded`,
-`checkout.session.async_payment_failed` y `checkout.session.expired`. Copia su
-secreto de firma a `STRIPE_WEBHOOK_SECRET`.
+Copia la firma secreta generada a `MERCADOPAGO_WEBHOOK_SECRET`. Usa primero las
+credenciales de prueba y reemplázalas por las de producción para cobrar realmente.
 
-## 4. Notas
+## 4. Cuenta administradora
+
+La propietaria crea su cuenta desde `/admin`. Después asígnale el rol una sola vez
+en Supabase → SQL Editor, reemplazando el correo:
+
+```sql
+insert into public.user_roles (user_id, role)
+select id, 'admin'::public.app_role
+from auth.users
+where email = 'CORREO_DE_LA_PROPIETARIA'
+on conflict (user_id, role) do nothing;
+```
+
+## 5. Notas
 
 - Render inyecta `PORT`; el servidor Node de Nitro lo respeta automáticamente.
 - La salida del build queda en `.output/` (ya está en `.gitignore`).
