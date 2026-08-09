@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS orders (
   district text NOT NULL DEFAULT '', lat double precision NOT NULL, lng double precision NOT NULL,
   subtotal_cents integer NOT NULL, shipping_cents integer NOT NULL, total_cents integer NOT NULL,
   status text NOT NULL DEFAULT 'pendiente', payment_status text NOT NULL DEFAULT 'pendiente',
-  payment_provider text NOT NULL DEFAULT 'culqi', provider_payment_id text UNIQUE,
+  payment_provider text NOT NULL DEFAULT 'yape_manual', provider_payment_id text UNIQUE,
   stock_deducted_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -136,6 +136,22 @@ BEGIN
     UPDATE delivery_zones SET name='Tarapoto y alrededores', radius_km=18, updated_at=now()
       WHERE id='3cb50f39-0308-4455-aa6a-807187b7165a';
     INSERT INTO app_migrations (version) VALUES ('2026-08-08-delivery-coverage-v2');
+  END IF;
+END
+$migration$;
+
+DO $migration$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM app_migrations WHERE version = '2026-08-08-yape-manual-v1'
+  ) THEN
+    ALTER TABLE orders ALTER COLUMN payment_provider SET DEFAULT 'yape_manual';
+    UPDATE orders
+       SET payment_provider='yape_manual',
+           payment_status=CASE WHEN payment_status='procesando' THEN 'pendiente' ELSE payment_status END,
+           updated_at=now()
+     WHERE payment_provider='culqi' AND payment_status <> 'pagado';
+    INSERT INTO app_migrations (version) VALUES ('2026-08-08-yape-manual-v1');
   END IF;
 END
 $migration$;

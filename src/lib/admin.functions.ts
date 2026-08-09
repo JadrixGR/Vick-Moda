@@ -70,6 +70,73 @@ export const updateOrderStatus = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const reviewYapePayment = createServerFn({ method: "POST" })
+  .validator((input: unknown) =>
+    z
+      .object({
+        id: z.string().uuid(),
+        action: z.enum(["confirmar", "rechazar"]),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data }) => {
+    await adminContext();
+    const { withTransaction } = await import("@/lib/db.server");
+
+    await withTransaction(async (client) => {
+      const result = await client.query<{
+        payment_status: string;
+        stock_deducted_at: string | null;
+      }>("SELECT payment_status, stock_deducted_at FROM orders WHERE id=$1 FOR UPDATE", [data.id]);
+      const order = result.rows[0];
+      if (!order) throw new Error("Pedido no encontrado.");
+
+      if (data.action === "rechazar") {
+        if (order.payment_status === "pagado") {
+          throw new Error("Un pago ya confirmado no puede rechazarse desde esta opción.");
+        }
+        await client.query(
+          `UPDATE orders SET payment_status='rechazado', status='cancelado', updated_at=now()
+            WHERE id=$1`,
+          [data.id],
+        );
+        return;
+      }
+
+      if (order.payment_status === "pagado") return;
+      if (!order.stock_deducted_at) {
+        const items = await client.query<{
+          product_id: string;
+          name: string;
+          quantity: number;
+        }>(
+          `SELECT product_id, MIN(name) AS name, SUM(quantity)::int AS quantity
+             FROM order_items
+            WHERE order_id=$1 AND product_id IS NOT NULL
+            GROUP BY product_id`,
+          [data.id],
+        );
+        for (const item of items.rows) {
+          const updated = await client.query(
+            `UPDATE products SET stock=stock-$1, updated_at=now()
+              WHERE id=$2 AND stock >= $1 RETURNING id`,
+            [item.quantity, item.product_id],
+          );
+          if (!updated.rowCount) {
+            throw new Error(`No hay stock suficiente de ${item.name}. Actualiza el inventario.`);
+          }
+        }
+      }
+      await client.query(
+        `UPDATE orders SET payment_status='pagado', status='confirmado',
+                stock_deducted_at=COALESCE(stock_deducted_at,now()), updated_at=now()
+          WHERE id=$1`,
+        [data.id],
+      );
+    });
+    return { ok: true };
+  });
+
 export const getAdminProducts = createServerFn({ method: "GET" }).handler(async () => {
   const { query } = await adminContext();
   const [products, categories] = await Promise.all([

@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ShoppingBag, Truck, Search, User, LogOut, Package } from "lucide-react";
 import { getCategories } from "@/lib/storefront.functions";
+import { getYapeConfig } from "@/lib/checkout.functions";
 import { signOut as signOutAccount } from "@/lib/auth.functions";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCart } from "@/lib/cart";
@@ -132,6 +133,11 @@ export function Header() {
 }
 
 export function Footer() {
+  const { data: yape } = useQuery({
+    queryKey: ["yape-config"],
+    queryFn: () => getYapeConfig(),
+  });
+
   return (
     <footer className="mt-16 border-t border-border bg-secondary">
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:grid-cols-4">
@@ -150,7 +156,7 @@ export function Footer() {
         <div className="text-sm">
           <h3 className="mb-2 text-base font-semibold">Ayuda</h3>
           <p className="text-muted-foreground">Cambios y devoluciones en 7 días</p>
-          <p className="text-muted-foreground">Pagos seguros con tarjeta o Yape</p>
+          <p className="text-muted-foreground">Pagos por Yape con validación manual</p>
         </div>
         <div className="text-sm">
           <h3 className="mb-2 text-base font-semibold">Legal</h3>
@@ -166,7 +172,11 @@ export function Footer() {
         </div>
         <div className="text-sm">
           <h3 className="mb-2 text-base font-semibold">Contacto</h3>
-          <p className="text-muted-foreground">WhatsApp: +51 999 999 999</p>
+          <p className="text-muted-foreground">
+            {yape?.configured
+              ? `WhatsApp: +51 ${yape.displayPhone}`
+              : "WhatsApp disponible al pagar"}
+          </p>
           <p className="text-muted-foreground">Tarapoto, San Martín, Perú</p>
         </div>
       </div>

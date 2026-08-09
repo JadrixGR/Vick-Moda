@@ -42,8 +42,9 @@ function Terms() {
         <section>
           <h2 className="text-xl text-foreground">2. Pagos</h2>
           <p>
-            Los pagos se procesan de forma segura a través de Culqi. Vick Moda no almacena datos de
-            tarjetas. Un pedido se confirma únicamente cuando el pago es aprobado.
+            Los pagos se realizan por Yape. El cliente registra el número de operación y puede
+            enviar la captura por WhatsApp. Un pedido se confirma únicamente después de que la
+            administradora comprueba el abono en la aplicación Yape de la tienda.
           </p>
         </section>
         <section>
@@ -73,7 +74,7 @@ function Terms() {
         </section>
         <section>
           <h2 className="text-xl text-foreground">6. Contacto</h2>
-          <p>Vick Moda · Tarapoto, San Martín, Perú · WhatsApp +51 999 999 999.</p>
+          <p>Vick Moda · Tarapoto, San Martín, Perú · Atención por WhatsApp.</p>
         </section>
       </main>
       <Footer />

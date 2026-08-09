@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CreditCard, MapPin, Truck } from "lucide-react";
+import { MapPin, Smartphone, Truck } from "lucide-react";
 import { getCategories, getFeaturedProducts } from "@/lib/storefront.functions";
 import { Footer, Header } from "@/components/store/Layout";
 import { ProductCard } from "@/components/store/ProductCard";
@@ -14,7 +14,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Compra ropa para mujer, hombre y niños. Marca tu ubicación en el mapa y recibe tu pedido en casa. Pago seguro con tarjeta.",
+          "Compra ropa para mujer, hombre y niños. Marca tu ubicación en el mapa, paga por Yape y recibe tu pedido en casa.",
       },
       { property: "og:title", content: "Vick Moda | Ropa con delivery a domicilio" },
       {
@@ -79,7 +79,7 @@ function Index() {
         {[
           { icon: MapPin, title: "Ubicación en el mapa", text: "Marca tu casa antes de pagar" },
           { icon: Truck, title: "Delivery propio", text: "Entrega en Tarapoto y alrededores" },
-          { icon: CreditCard, title: "Pago seguro", text: "Elige tarjeta o Yape" },
+          { icon: Smartphone, title: "Paga con Yape", text: "Confirmación manual y segura" },
         ].map((f) => (
           <div key={f.title} className="flex items-center gap-3 border border-border bg-card p-4">
             <f.icon className="h-6 w-6 text-primary" />

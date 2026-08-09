@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { createCulqiCharge, getCulqiErrorMessage } from "@/lib/culqi.server";
 import { resolveProductImage } from "@/lib/product-image";
 import {
   DEFAULT_SHIPPING,
@@ -9,6 +8,7 @@ import {
   type ShippingSettings,
 } from "@/lib/shipping";
 import type { Product, StoreSettings } from "@/lib/models";
+import type { YapeConfig } from "@/lib/yape.server";
 
 const CartInput = z.object({
   customer: z.object({
@@ -34,17 +34,30 @@ const CartInput = z.object({
     .max(30),
 });
 
+export const getYapeConfig = createServerFn({ method: "GET" }).handler(
+  async (): Promise<YapeConfig> => {
+    const { getYapeConfigServer } = await import("@/lib/yape.server");
+    return getYapeConfigServer();
+  },
+);
+
 type CheckoutResult =
-  { orderId: string; totalCents: number; customerEmail: string } | { error: string };
+  { orderId: string; orderNumber: number; totalCents: number } | { error: string };
 
 export const createCheckout = createServerFn({ method: "POST" })
   .validator((data: unknown) => CartInput.parse(data))
   .handler(async ({ data }): Promise<CheckoutResult> => {
     try {
-      const [{ query, withTransaction }, { getCurrentUserServer }] = await Promise.all([
+      const [{ query, withTransaction }, { getCurrentUserServer }, yape] = await Promise.all([
         import("@/lib/db.server"),
         import("@/lib/auth.server"),
+        import("@/lib/yape.server"),
       ]);
+      const yapeConfig = yape.getYapeConfigServer();
+      if (!yapeConfig.configured) {
+        return { error: "Falta configurar YAPE_PHONE en Render para recibir pagos." };
+      }
+
       const user = await getCurrentUserServer();
       const ids = [...new Set(data.items.map((item) => item.productId))];
       const products = await query<Product>(
@@ -86,11 +99,12 @@ export const createCheckout = createServerFn({ method: "POST" })
       const total = subtotal + quote.cents;
 
       const order = await withTransaction(async (client) => {
-        const inserted = await client.query<{ id: string }>(
+        const inserted = await client.query<{ id: string; order_number: number }>(
           `INSERT INTO orders
             (user_id, customer_name, phone, email, address_line, address_reference, district,
              lat, lng, subtotal_cents, shipping_cents, total_cents, payment_provider)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'culqi') RETURNING id`,
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'yape_manual')
+           RETURNING id, order_number::int`,
           [
             user?.id ?? null,
             data.customer.name,
@@ -106,15 +120,15 @@ export const createCheckout = createServerFn({ method: "POST" })
             total,
           ],
         );
-        const orderId = inserted.rows[0]?.id;
-        if (!orderId) throw new Error("No se pudo crear el pedido.");
+        const created = inserted.rows[0];
+        if (!created) throw new Error("No se pudo crear el pedido.");
         for (const line of lines) {
           await client.query(
             `INSERT INTO order_items
               (order_id, product_id, name, size, color, image, unit_price_cents, unit_cost_cents, quantity)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
             [
-              orderId,
+              created.id,
               line.product_id,
               line.name,
               line.size,
@@ -126,97 +140,57 @@ export const createCheckout = createServerFn({ method: "POST" })
             ],
           );
         }
-        return { id: orderId };
+        return created;
       });
-      return { orderId: order.id, totalCents: total, customerEmail: data.customer.email };
+      return { orderId: order.id, orderNumber: order.order_number, totalCents: total };
     } catch (error) {
-      return { error: getCulqiErrorMessage(error) };
+      const { getServerErrorMessage } = await import("@/lib/yape.server");
+      return { error: getServerErrorMessage(error) };
     }
   });
 
-type PaymentResult = { orderId: string; chargeId: string } | { error: string };
+type PaymentNoticeResult = { orderId: string; orderNumber: number } | { error: string };
 
-export const processCulqiPayment = createServerFn({ method: "POST" })
+export const submitYapePayment = createServerFn({ method: "POST" })
   .validator((data: unknown) =>
     z
       .object({
         orderId: z.string().uuid(),
-        tokenId: z.string().regex(/^(tkn|ype)_(test|live)_[A-Za-z0-9]+$/),
+        operationCode: z.string().trim().min(4).max(40),
       })
       .parse(data),
   )
-  .handler(async ({ data }): Promise<PaymentResult> => {
-    const { query, withTransaction } = await import("@/lib/db.server");
+  .handler(async ({ data }): Promise<PaymentNoticeResult> => {
     try {
-      const claimed = await query<{
-        id: string;
-        order_number: number;
-        email: string;
-        total_cents: number;
-      }>(
-        `UPDATE orders SET payment_status='procesando', updated_at=now()
-          WHERE id=$1 AND (payment_status='pendiente' OR
-                (payment_status='procesando' AND updated_at < now() - interval '5 minutes'))
-        RETURNING id, order_number::int, email, total_cents`,
-        [data.orderId],
+      const { query } = await import("@/lib/db.server");
+      const operationCode = data.operationCode.replace(/\s+/g, "").toUpperCase();
+      const result = await query<{ id: string; order_number: number }>(
+        `UPDATE orders
+            SET payment_status='en_revision', status='pendiente', payment_provider='yape_manual',
+                provider_payment_id=$2, updated_at=now()
+          WHERE id=$1 AND payment_status IN ('pendiente','en_revision','rechazado')
+          RETURNING id, order_number::int`,
+        [data.orderId, operationCode],
       );
-      const order = claimed.rows[0];
+      const order = result.rows[0];
       if (!order) {
         const existing = await query<{ payment_status: string }>(
           "SELECT payment_status FROM orders WHERE id=$1",
           [data.orderId],
         );
         if (!existing.rows[0]) throw new Error("Pedido no encontrado.");
-        if (existing.rows[0].payment_status === "pagado")
-          throw new Error("Este pedido ya fue pagado.");
-        throw new Error("El pago de este pedido ya se está procesando. Espera un momento.");
-      }
-
-      let charge;
-      try {
-        charge = await createCulqiCharge({
-          amountCents: order.total_cents,
-          email: order.email,
-          sourceId: data.tokenId,
-          orderId: order.id,
-          orderNumber: order.order_number,
-        });
-      } catch (error) {
-        await query(
-          "UPDATE orders SET payment_status='pendiente', updated_at=now() WHERE id=$1 AND payment_status='procesando'",
-          [order.id],
-        );
-        throw error;
-      }
-
-      await withTransaction(async (client) => {
-        const locked = await client.query<{ stock_deducted_at: string | null }>(
-          "SELECT stock_deducted_at FROM orders WHERE id=$1 FOR UPDATE",
-          [order.id],
-        );
-        if (!locked.rows[0]) throw new Error("Pedido no encontrado.");
-        if (!locked.rows[0].stock_deducted_at) {
-          const items = await client.query<{ product_id: string; quantity: number }>(
-            `SELECT product_id, SUM(quantity)::int AS quantity FROM order_items
-              WHERE order_id=$1 AND product_id IS NOT NULL GROUP BY product_id`,
-            [order.id],
-          );
-          for (const item of items.rows) {
-            await client.query(
-              "UPDATE products SET stock=GREATEST(0,stock-$1), updated_at=now() WHERE id=$2",
-              [item.quantity, item.product_id],
-            );
-          }
+        if (existing.rows[0].payment_status === "pagado") {
+          throw new Error("Este pedido ya está pagado.");
         }
-        await client.query(
-          `UPDATE orders SET payment_status='pagado', status='confirmado', provider_payment_id=$1,
-           stock_deducted_at=COALESCE(stock_deducted_at,now()), updated_at=now() WHERE id=$2`,
-          [charge.id, order.id],
-        );
-      });
-      return { orderId: order.id, chargeId: charge.id };
+        throw new Error("No se puede actualizar el pago de este pedido.");
+      }
+      return { orderId: order.id, orderNumber: order.order_number };
     } catch (error) {
-      return { error: getCulqiErrorMessage(error) };
+      if (typeof error === "object" && error && "code" in error && error.code === "23505") {
+        return { error: "Ese número de operación ya fue registrado en otro pedido." };
+      }
+      const { getServerErrorMessage } = await import("@/lib/yape.server");
+      return { error: getServerErrorMessage(error) };
     }
   });
 
@@ -225,9 +199,11 @@ type OrderSummary =
       orderNumber: number;
       status: string;
       paymentStatus: string;
+      paymentOperation: string | null;
       totalCents: number;
       customerName: string;
       addressLine: string;
+      yape: YapeConfig;
     }
   | { error: string };
 
@@ -235,17 +211,22 @@ export const confirmOrder = createServerFn({ method: "POST" })
   .validator((data: unknown) => z.object({ orderId: z.string().uuid() }).parse(data))
   .handler(async ({ data }): Promise<OrderSummary> => {
     try {
-      const { query } = await import("@/lib/db.server");
+      const [{ query }, { getYapeConfigServer }] = await Promise.all([
+        import("@/lib/db.server"),
+        import("@/lib/yape.server"),
+      ]);
       const result = await query<{
         order_number: number;
         status: string;
         payment_status: string;
+        provider_payment_id: string | null;
         total_cents: number;
         customer_name: string;
         address_line: string;
       }>(
-        `SELECT order_number::int, status, payment_status, total_cents, customer_name, address_line
-         FROM orders WHERE id=$1`,
+        `SELECT order_number::int, status, payment_status, provider_payment_id, total_cents,
+                customer_name, address_line
+           FROM orders WHERE id=$1`,
         [data.orderId],
       );
       const order = result.rows[0];
@@ -254,11 +235,14 @@ export const confirmOrder = createServerFn({ method: "POST" })
         orderNumber: order.order_number,
         status: order.status,
         paymentStatus: order.payment_status,
+        paymentOperation: order.provider_payment_id,
         totalCents: order.total_cents,
         customerName: order.customer_name,
         addressLine: order.address_line,
+        yape: getYapeConfigServer(),
       };
     } catch (error) {
-      return { error: getCulqiErrorMessage(error) };
+      const { getServerErrorMessage } = await import("@/lib/yape.server");
+      return { error: getServerErrorMessage(error) };
     }
   });

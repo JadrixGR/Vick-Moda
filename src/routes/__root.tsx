@@ -78,8 +78,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "Vick Moda | Tienda de ropa con delivery" },
       {
         name: "description",
-        content:
-          "Ropa para mujer, hombre y niños con delivery a domicilio y pago seguro con tarjeta.",
+        content: "Ropa para mujer, hombre y niños con delivery a domicilio y pago por Yape.",
       },
       { property: "og:title", content: "Vick Moda" },
       { property: "og:description", content: "Moda con delivery a domicilio en Tarapoto." },

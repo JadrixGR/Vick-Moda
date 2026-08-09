@@ -28,6 +28,7 @@ import {
   getAdminOrders,
   getAdminOverview,
   getAdminProducts,
+  reviewYapePayment,
   toggleProduct,
   updateDeliverySettings,
   updateDeliveryZone,
@@ -345,6 +346,7 @@ function BusinessSummary() {
 
 function Orders() {
   const queryClient = useQueryClient();
+  const [reviewing, setReviewing] = useState<string | null>(null);
   const { data: orders, isLoading } = useQuery({
     queryKey: ["admin-orders"],
     queryFn: () => getAdminOrders(),
@@ -362,6 +364,25 @@ function Orders() {
       void queryClient.invalidateQueries({ queryKey: ["admin-orders"] });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo actualizar");
+    }
+  };
+
+  const reviewPayment = async (id: string, action: "confirmar" | "rechazar") => {
+    setReviewing(id);
+    try {
+      await reviewYapePayment({ data: { id, action } });
+      toast.success(
+        action === "confirmar" ? "Pago confirmado y stock actualizado" : "Pago rechazado",
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-products"] }),
+        queryClient.invalidateQueries({ queryKey: ["admin-business-summary"] }),
+      ]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "No se pudo revisar el pago");
+    } finally {
+      setReviewing(null);
     }
   };
 
@@ -399,7 +420,12 @@ function Orders() {
                     : "bg-muted text-muted-foreground"
                 }`}
               >
-                Pago: {o.payment_status}
+                Pago:{" "}
+                {o.payment_status === "en_revision"
+                  ? "por revisar"
+                  : o.payment_status === "rechazado"
+                    ? "rechazado"
+                    : o.payment_status}
               </span>
               <select
                 value={o.status}
@@ -427,6 +453,38 @@ function Orders() {
               </li>
             ))}
           </ul>
+          <div className="mt-3 border-t border-border pt-3 text-sm">
+            <p>
+              <span className="text-muted-foreground">Operación Yape:</span>{" "}
+              <strong>{o.provider_payment_id || "No registrada"}</strong>
+            </p>
+            {o.payment_status !== "pagado" ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => reviewPayment(o.id, "confirmar")}
+                  disabled={reviewing === o.id}
+                >
+                  {reviewing === o.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  Confirmar pago recibido
+                </Button>
+                {o.payment_status !== "rechazado" ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => reviewPayment(o.id, "rechazar")}
+                    disabled={reviewing === o.id}
+                  >
+                    Rechazar pago
+                  </Button>
+                ) : null}
+              </div>
+            ) : (
+              <p className="mt-2 font-medium text-primary">
+                Pago validado. El stock ya fue descontado y la venta cuenta en las ganancias.
+              </p>
+            )}
+          </div>
           <a
             href={`https://www.openstreetmap.org/?mlat=${o.lat}&mlon=${o.lng}#map=18/${o.lat}/${o.lng}`}
             target="_blank"

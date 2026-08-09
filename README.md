@@ -1,13 +1,13 @@
 # Vick Moda
 
-Tienda virtual de ropa para Tarapoto, Peru. Incluye catalogo, carrito, entrega con mapa de OpenStreetMap, cobros con tarjeta o Yape mediante Culqi y un panel privado para inventario, pedidos, costos y ganancias.
+Tienda virtual de ropa para Tarapoto, Peru. Incluye catalogo, carrito, entrega con mapa de OpenStreetMap, pago manual por Yape y un panel privado para inventario, pedidos, costos y ganancias.
 
 ## Arquitectura
 
 - Aplicacion: React + TanStack Start + TypeScript + Tailwind CSS.
 - Servidor: funciones privadas de TanStack Start desplegadas en Render.
 - Datos, usuarios y sesiones: PostgreSQL administrado por Render.
-- Pagos: Culqi, limitado a tarjetas y Yape.
+- Pagos: Yape manual. El cliente registra la operacion y envia la captura por WhatsApp; la administradora valida el abono desde el panel.
 - Mapas: OpenStreetMap, sin clave ni facturacion de Google Maps.
 
 No se requiere Supabase ni un servicio de desarrollo visual para ejecutar la aplicacion.

@@ -48,22 +48,22 @@ function Privacy() {
         <section>
           <h2 className="text-xl text-foreground">Pagos</h2>
           <p>
-            Los datos de tarjeta se procesan directamente en Culqi. Vick Moda nunca ve ni almacena
-            el número de tu tarjeta.
+            Para validar el Yape guardamos el número de operación asociado al pedido. La captura se
+            envía voluntariamente por WhatsApp y no se almacena en esta página.
           </p>
         </section>
         <section>
           <h2 className="text-xl text-foreground">Terceros</h2>
           <p>
-            Usamos OpenStreetMap para mostrar el mapa de entrega y Culqi para procesar pagos. No
-            vendemos ni cedemos tus datos a terceros con fines publicitarios.
+            Usamos OpenStreetMap para mostrar el mapa de entrega y WhatsApp únicamente si decides
+            enviar la constancia del Yape. No vendemos ni cedemos tus datos con fines publicitarios.
           </p>
         </section>
         <section>
           <h2 className="text-xl text-foreground">Tus derechos</h2>
           <p>
-            Puedes acceder, rectificar o solicitar la eliminación de tus datos escribiéndonos por
-            WhatsApp al +51 999 999 999.
+            Puedes acceder, rectificar o solicitar la eliminación de tus datos escribiéndonos por el
+            WhatsApp que aparece al finalizar el pedido.
           </p>
         </section>
       </main>

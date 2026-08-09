@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Loader2, MapPin } from "lucide-react";
+import { Loader2, MapPin, Smartphone } from "lucide-react";
 import { Footer, Header } from "@/components/store/Layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,8 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { MapPicker, type PickedLocation } from "@/components/checkout/MapPicker";
 import { useCart } from "@/lib/cart";
 import { soles } from "@/lib/format";
-import { createCheckout, processCulqiPayment } from "@/lib/checkout.functions";
-import { openCulqiCheckout } from "@/lib/culqi.browser";
+import { createCheckout, getYapeConfig } from "@/lib/checkout.functions";
 import { useQuery } from "@tanstack/react-query";
 import { getShippingConfig } from "@/lib/storefront.functions";
 import {
@@ -27,17 +26,17 @@ export const Route = createFileRoute("/checkout")({
       { title: "Datos de entrega y pago | Vick Moda" },
       {
         name: "description",
-        content: "Marca tu ubicación y paga de forma segura con tarjeta o Yape.",
+        content: "Marca tu ubicación, registra tu pedido y paga por Yape.",
       },
       { property: "og:title", content: "Datos de entrega y pago | Vick Moda" },
-      { property: "og:description", content: "Checkout con mapa, tarjetas y Yape." },
+      { property: "og:description", content: "Checkout con mapa y pago por Yape." },
     ],
   }),
   component: Checkout,
 });
 
 function Checkout() {
-  const { items, subtotalCents } = useCart();
+  const { items, subtotalCents, clear } = useCart();
   const [form, setForm] = useState({
     name: "",
     phone: "",
@@ -47,11 +46,11 @@ function Checkout() {
   });
   const [location, setLocation] = useState<PickedLocation | null>(null);
   const [loading, setLoading] = useState(false);
-  const [pendingOrder, setPendingOrder] = useState<{
-    orderId: string;
-    totalCents: number;
-    customerEmail: string;
-  } | null>(null);
+
+  const { data: yapeConfig, isPending: yapePending } = useQuery({
+    queryKey: ["yape-config"],
+    queryFn: () => getYapeConfig(),
+  });
 
   const {
     data: shippingConfig,
@@ -93,54 +92,29 @@ function Checkout() {
     }
     setLoading(true);
     try {
-      const payment =
-        pendingOrder ??
-        (await createCheckout({
-          data: {
-            customer: {
-              name: form.name.trim(),
-              phone: form.phone.trim(),
-              email: form.email.trim(),
-              addressLine: form.addressLine.trim(),
-              addressReference: form.addressReference.trim(),
-              district: location.district,
-              lat: location.lat,
-              lng: location.lng,
-            },
-            items: items.map((i) => ({
-              productId: i.productId,
-              size: i.size,
-              color: i.color,
-              quantity: i.quantity,
-            })),
+      const order = await createCheckout({
+        data: {
+          customer: {
+            name: form.name.trim(),
+            phone: form.phone.trim(),
+            email: form.email.trim(),
+            addressLine: form.addressLine.trim(),
+            addressReference: form.addressReference.trim(),
+            district: location.district,
+            lat: location.lat,
+            lng: location.lng,
           },
-        }));
-      if ("error" in payment) throw new Error(payment.error);
-      setPendingOrder(payment);
-      await openCulqiCheckout({
-        amountCents: payment.totalCents,
-        email: payment.customerEmail,
-        onToken: (tokenId) => {
-          setLoading(true);
-          void (async () => {
-            const result = await processCulqiPayment({
-              data: { orderId: payment.orderId, tokenId },
-            });
-            if ("error" in result) {
-              toast.error(result.error);
-              setLoading(false);
-              return;
-            }
-            window.location.assign(
-              `/pedido?external_reference=${encodeURIComponent(payment.orderId)}`,
-            );
-          })();
-        },
-        onError: (message) => {
-          toast.error(message);
-          setLoading(false);
+          items: items.map((i) => ({
+            productId: i.productId,
+            size: i.size,
+            color: i.color,
+            quantity: i.quantity,
+          })),
         },
       });
+      if ("error" in order) throw new Error(order.error);
+      clear();
+      window.location.assign(`/pedido?external_reference=${encodeURIComponent(order.orderId)}`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No se pudo iniciar el pago");
     } finally {
@@ -290,21 +264,35 @@ function Checkout() {
             ) : null}
             {locationOutOfRange ? (
               <p className="mt-3 border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
-                Tu ubicación está fuera de nuestra zona de reparto. Escríbenos por WhatsApp al +51
-                999 999 999 para coordinar la entrega.
+                Tu ubicación está fuera de nuestra zona de reparto. Escríbenos por WhatsApp para
+                coordinar una entrega especial.
+              </p>
+            ) : null}
+            {yapeConfig && !yapeConfig.configured ? (
+              <p className="mt-3 border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                El pago por Yape todavía no está configurado. La administradora debe agregar
+                YAPE_PHONE en Render.
               </p>
             ) : null}
             <Button
               type="submit"
               size="lg"
               className="mt-5 w-full"
-              disabled={loading || !deliveryReady || locationOutOfRange}
+              disabled={
+                loading ||
+                yapePending ||
+                !yapeConfig?.configured ||
+                !location ||
+                !deliveryReady ||
+                locationOutOfRange
+              }
             >
               {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Pagar con Yape o tarjeta
+              <Smartphone className="mr-2 h-4 w-4" /> Registrar pedido y pagar con Yape
             </Button>
             <p className="mt-3 text-center text-xs text-muted-foreground">
-              Elige únicamente Yape o tarjeta en el formulario seguro de pago.
+              Primero registraremos el pedido. Después verás el número, el QR opcional y los pasos
+              para enviar la constancia por WhatsApp.
             </p>
           </aside>
         </form>

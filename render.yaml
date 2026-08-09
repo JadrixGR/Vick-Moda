@@ -35,8 +35,12 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
-      # Culqi Peru: tarjetas y Yape.
-      - key: VITE_CULQI_PUBLIC_KEY
+      # Pago por Yape validado manualmente desde el panel.
+      - key: YAPE_PHONE
         sync: false
-      - key: CULQI_SECRET_KEY
+      - key: YAPE_OWNER
+        sync: false
+      - key: WHATSAPP_PHONE
+        sync: false
+      - key: YAPE_QR_URL
         sync: false
